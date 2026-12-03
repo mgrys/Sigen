@@ -83,6 +83,10 @@ dopóki nie przełączysz go na karcie *Strategia osobista*.
   Stan zapisany w pliku – przetrwa restart.
 - **Pauza** (do końca godziny / 1 h / 3 h / do północy / do jutra 6:00) – sterowanie oddane falownikowi, potem automat
   sam wraca do planu.
+- **Gdy sterowanie utknęło** (błąd planu, falownik nie wraca do planu): w karcie Strategia **Reset sterowania**
+  (koniec trybu ręcznego i pauzy, wyczyszczony stan automatu, nowe połączenie z falownikiem – strategia przejmuje
+  sterowanie od nowa), **Tryb bezpieczny** (sterowanie wyłączone, falownik w trybie z mySigen) i **Uruchom aplikację
+  ponownie**; to samo w Ustawieniach. Trzy błędy planu z rzędu czyszczą stan automatu same.
 - **Dziennik tylko zmian trybu:** czas, poprzedni → nowy tryb, źródło (strategia / ręczne / pauza / wyłączone / brak
   danych), SOC, szczegóły; pod nim czas w każdym trybie (24 h, 7 dni).
 - **Bezpieczeństwo:** brak planu, brak świeżego odczytu SOC (> 3 min), wyłączenie sterowania albo zamknięcie aplikacji
@@ -404,7 +408,7 @@ Wszystkie endpointy zwracają JSON, np. do własnych integracji:
 - `/api/pv_monthly`
 - `/api/prices`
 - `/api/strategy`
-- `/api/inverter/ctl` (sterowanie falownikiem: stan, polecenie, dziennik; `POST` – tryb / pauza / ręczne, wymaga PIN-u z innych urządzeń)
+- `/api/inverter/ctl` (sterowanie falownikiem: stan, polecenie, dziennik; `POST` – tryb / pauza / ręczne / reset (`{"reset": "normal" | "safe"}`), wymaga PIN-u z innych urządzeń)
 - `/api/pstryk?date=RRRR-MM-DD` (tylko z kluczem API Pstryka)
 - `/api/efficiency?days=30`
 - `/api/registers`

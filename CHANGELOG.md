@@ -2,6 +2,19 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.33.0] - 2026-12-03
+
+### Dodano
+- **Awaryjne przyciski, gdy sterowanie falownikiem utknęło** (np. nieznany błąd planu, falownik nie wraca do planu):
+  - karta Strategia → Sterowanie falownikiem: **Reset sterowania** (koniec trybu ręcznego i pauzy, wyczyszczony stan
+    automatu, nowe połączenie z falownikiem – strategia przejmuje sterowanie w ok. 30 s, bez restartu aplikacji),
+    **Tryb bezpieczny** (dodatkowo sterowanie wg strategii wyłączone – falownik pracuje w trybie z aplikacji mySigen)
+    i **Uruchom aplikację ponownie**;
+  - Ustawienia: **Uruchom ponownie** (bez zapisu formularza) i **Tryb bezpieczny** (sterowanie wyłączone + ponowne
+    uruchomienie). Z innych urządzeń w sieci – po PIN-ie. API: `POST /api/inverter/ctl {"reset": "normal" | "safe"}`.
+- **Samonaprawa sterowania:** trzy błędy planu z rzędu (ok. 1,5 min) czyszczą stan automatu same (wpis w dzienniku) –
+  wcześniej taki błąd trwał do ponownego uruchomienia aplikacji.
+
 ## [1.32.2] - 2026-12-03
 
 ### Poprawiono

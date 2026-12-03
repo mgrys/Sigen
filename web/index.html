@@ -613,6 +613,10 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
         <option value="1h">na 1 godzinę</option><option value="3h">na 3 godziny</option><option value="polnoc">do północy</option><option value="jutro">do jutra 6:00</option></select>
         <button class="fs-btn" id="st-pzend" type="button" hidden>Wznów sterowanie</button></span>
     </div>
+    <div class="bp-row" style="flex-wrap:wrap;gap:8px 10px"><span class="status" style="display:inline">Gdy sterowanie utknęło:</span>
+      <button class="fs-btn" id="st-reset" type="button" title="koniec ręcznego i pauzy, wyczyszczony stan automatu, nowe połączenie z falownikiem – strategia przejmuje od nowa">↺ Reset sterowania</button>
+      <button class="fs-btn" id="st-safe" type="button" title="sterowanie wg strategii wyłączone, falownik w trybie z aplikacji mySigen">Tryb bezpieczny</button>
+      <button class="fs-btn" id="st-restart" type="button" title="ponowne uruchomienie całej aplikacji (ok. 20 s)">Uruchom aplikację ponownie</button></div>
     <div class="stnow" id="st-ctlmsg"></div>
     </div>
     <div id="st-ctlmm" hidden style="margin:-4px 0 10px;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--eff-bad);background:color-mix(in srgb, var(--eff-bad) 10%, transparent)"></div>
@@ -672,6 +676,10 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
         Ładowanie kończy się na „do SOC”, rozładowanie na „min. SOC” (dalej standby), a moc jest ograniczana tak, by dom + ładowanie (albo oddanie do sieci) nie przekroczyło limitu przyłącza.
         Dziennik zapisuje tylko zmiany trybu (czas, poprzedni → nowy, źródło, SOC); czas w trybach liczony z różnic między wpisami.
         <b>Pauza</b> oddaje sterowanie falownikowi na wybrany czas (np. żeby przestawić coś ręcznie w mySigen) – po nim automat sam wraca do planu.
+        <b>Gdy sterowanie utknęło</b> (błąd planu, falownik nie wraca do planu): <b>Reset sterowania</b> kończy tryb ręczny i pauzę, czyści stan automatu
+        i łączy się z falownikiem od nowa – strategia przejmuje sterowanie w ciągu ok. 30 s; <b>Tryb bezpieczny</b> dodatkowo wyłącza sterowanie wg strategii
+        (falownik pracuje w trybie z aplikacji mySigen, włączenie z powrotem – przełącznik „Tryb”); <b>Uruchom aplikację ponownie</b> – jak restart programu.
+        Trzy błędy planu z rzędu czyszczą stan automatu same (wpis w dzienniku).
         Falownik musi mieć włączony serwer Modbus TCP (aplikacja mySigen) – zapis wymaga tych samych ustawień co odczyt.
         Polecenia z aplikacji mySigen (np. tryb AI, ręczne rozładowanie) mają pierwszeństwo przed Remote EMS.</p>
     </details>
@@ -1249,6 +1257,8 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
     <div class="fs-act" style="margin-top:14px">
       <button class="fs-btn primary" id="cfg-save">Zapisz</button>
       <button class="fs-btn" id="cfg-restart">Zapisz i uruchom ponownie</button>
+      <button class="fs-btn" id="cfg-rerun" title="bez zapisu zmian z formularza">Uruchom ponownie</button>
+      <button class="fs-btn" id="cfg-safe" title="sterowanie falownikiem wyłączone (oddane falownikowi, tryb z mySigen), potem ponowne uruchomienie">Tryb bezpieczny</button>
       <button class="fs-btn" id="cfg-stop" style="margin-left:auto">Zamknij aplikację</button>
     </div>
     <div id="cfg-msg" style="font-size:13px;margin-top:8px"></div>
@@ -1996,6 +2006,20 @@ async function ctlPost(body) {
 }
 $('st-pz').onchange = () => { const v = $('st-pz').value; $('st-pz').value = ''; if (v) ctlPost({ pauza: v }); };
 $('st-pzend').onclick = () => ctlPost({ pauza: 'koniec' });
+// 1.33.0: awaryjnie - reset sterowania / tryb bezpieczny / restart aplikacji
+$('st-reset').onclick = () => { if (confirm('Reset sterowania: koniec trybu ręcznego i pauzy, wyczyszczony stan automatu, nowe połączenie z falownikiem. ' +
+  'Strategia przejmie sterowanie od nowa (ok. 30 s). Kontynuować?')) ctlPost({ reset: 'normal' }); };
+$('st-safe').onclick = () => { if (confirm('Tryb bezpieczny: sterowanie wg strategii zostanie WYŁĄCZONE, falownik wróci do trybu z aplikacji mySigen. ' +
+  'Włączysz je ponownie przełącznikiem „Tryb”. Kontynuować?')) ctlPost({ reset: 'safe' }); };
+$('st-restart').onclick = async () => {
+  if (!confirm('Uruchomić aplikację ponownie? Strona będzie niedostępna przez ok. 20–30 s.')) return;
+  const m = $('st-ctlmsg');
+  let r;
+  try { r = await (await fetch('/api/restart', { method: 'POST' })).json(); } catch (e) { r = { ok: true }; }
+  if (r.ok === false) { m.className = 'stnow err'; m.innerHTML = `<div class="m">${esc(r.error || 'błąd')}</div>`; return; }
+  m.className = 'stnow'; m.innerHTML = '<div class="m">Uruchamianie ponownie… strona odświeży się sama.</div>';
+  setTimeout(() => location.reload(), 25000);
+};
 const mnShow = () => {
   const t = $('mn-tryb').value;
   $('mn-min').hidden = $('mn-czas').value !== 'min';
@@ -3449,6 +3473,25 @@ $('cfg-vfind').onclick = async () => {
 $('cfg-addplane').onclick = () => planeRow('');
 $('cfg-save').onclick = () => saveConfig(false);
 $('cfg-restart').onclick = () => saveConfig(true);
+// 1.33.0: awaryjnie z Ustawien - ponowne uruchomienie bez zapisu / tryb bezpieczny (sterowanie wylaczone) + uruchomienie
+async function cfgRestart(safe) {
+  const msg = $('cfg-msg');
+  if (!confirm(safe ? 'Tryb bezpieczny: sterowanie falownikiem wg strategii zostanie WYŁĄCZONE (falownik wróci do trybu z aplikacji mySigen), ' +
+      'tryb ręczny i pauza – zakończone, potem aplikacja uruchomi się ponownie. Sterowanie włączysz w karcie Strategia → „Tryb”. Kontynuować?'
+    : 'Uruchomić aplikację ponownie (bez zapisu zmian z formularza)? Strona będzie niedostępna przez kilkanaście sekund.')) return;
+  if (safe) {
+    let r;
+    try { r = await (await fetch('/api/inverter/ctl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reset: 'safe' }) })).json(); }
+    catch (e) { r = { ok: false, error: 'brak połączenia z aplikacją' }; }
+    if (!r.ok) { msg.style.color = 'var(--eff-bad)'; msg.textContent = '✗ ' + (r.error || 'błąd'); return; }
+  }
+  msg.style.color = 'var(--eff-good)';
+  msg.textContent = (safe ? 'Sterowanie wyłączone. ' : '') + 'Uruchamianie ponownie…';
+  await fetch('/api/restart', { method: 'POST' }).catch(() => {});
+  setTimeout(() => location.reload(), 6000);
+}
+$('cfg-rerun').onclick = () => cfgRestart(false);
+$('cfg-safe').onclick = () => cfgRestart(true);
 $('cfg-stop').onclick = async () => {
   if (!confirm('Zamknąć aplikację? Odczyty przestaną być zapisywane do czasu ponownego uruchomienia.')) return;
   const r = await fetch('/api/shutdown', { method: 'POST' }).then(x => x.json()).catch(() => ({ ok: true }));

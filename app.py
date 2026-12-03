@@ -37,7 +37,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.32.2"
+__version__ = "1.33.0"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -211,6 +211,14 @@ def poll_loop():
     while True:
         t0 = time.time()
         try:
+            if inverter_ctl.reconnect_request:          # 1.33.0: reset sterowania - nowe polaczenie z falownikiem
+                inverter_ctl.reconnect_request = False
+                try:
+                    if client is not None:
+                        client.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                client = None
             if client is None or not client.connected:
                 client = ModbusTcpClient(HOST, port=PORT, timeout=3)
                 if not client.connect():
@@ -2545,6 +2553,8 @@ def api_inverter_ctl_set(payload: dict = Body(...)):
                                     r.get("soc_min"), r.get("soc_max"), r.get("przylacze_kw"))
         elif payload.get("pauza"):
             inverter_ctl.set_pause(str(payload["pauza"]).lower())
+        elif payload.get("reset"):                   # 1.33.0: "normal" - reset sterowania, "safe" - tryb bezpieczny
+            inverter_ctl.reset(safe=str(payload["reset"]).lower() == "safe")
         else:
             inverter_ctl.set_tryb(str(payload.get("tryb") or "").lower())
     except ValueError as e:

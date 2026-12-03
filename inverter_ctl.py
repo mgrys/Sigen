@@ -222,6 +222,40 @@ def set_tryb(t):
     state["applied"] = None          # wymus ponowne ustawienie / oddanie
 
 
+# --- 1.33.0: reset sterowania (przycisk na stronie) i samonaprawa ----------------------------------------------
+reconnect_request = False   # poll_loop w app.py: True -> zamkniecie polaczenia Modbus i nowe polaczenie
+ERR_RESET_N = 3             # kolejne bledy planu (co DECIDE_S), po ktorych stan w pamieci jest czyszczony sam
+_err = {"n": 0}
+
+
+def _reset_mem():
+    """Czysci stan w pamieci (blokady celu SOC, niezgodnosci, nadwyzki PV, ostatnie polecenie) - jak po restarcie aplikacji."""
+    global reconnect_request
+    _latch.clear()
+    _alerts.clear()
+    _mm.update(since=None, txt=None, miss=0, logged=False, reg=None, reg_ts=0)
+    _pv_ovr.update(on=False, since=None)
+    _err["n"] = 0
+    state.update(desired=None, applied=None, applied_ts=None, error=None, verify=None, mismatch=None, hold=False)
+    reconnect_request = True
+
+
+def reset(safe=False):
+    """Reset sterowania: konczy sterowanie reczne i pauze, czysci stan w pamieci, oddaje sterowanie falownikowi
+    (Remote EMS = wyl.) i laczy sie z falownikiem od nowa. safe=True (tryb bezpieczny): dodatkowo sterowanie wg strategii
+    = wylaczone - falownik pracuje w trybie z aplikacji mySigen. Inaczej strategia przejmuje sterowanie przy nastepnej
+    decyzji (ok. 30 s)."""
+    t0, _p = _cfg()
+    tryb = "wyl" if safe else t0
+    _cfg_save(tryb=tryb, pauza=0, manual=None)
+    _reset_mem()
+    state.update(tryb=tryb, pause_until=0, manual=None, note="tryb bezpieczny" if safe else "reset sterowania")
+    _log({"kind": "ustawienie", "txt": ("tryb bezpieczny: sterowanie wyłączone, oddane falownikowi" if safe else
+                                       "reset sterowania: wyczyszczony stan, nowe połączenie z falownikiem")
+          + (f" (było: {TRYBY.get(t0, t0)})" if safe and t0 != "wyl" else ""), "soc": state.get("soc")})
+    return state["tryb"]
+
+
 def _state_load():
     try:
         return json.loads(STATE.read_text(encoding="utf-8"))
@@ -672,6 +706,13 @@ def _tick(get_plan=None, get_soc=None, get_limits=None, _fns={}):
         tb = traceback.extract_tb(e.__traceback__)
         where = " ← ".join(f"{fr.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:{fr.lineno} {fr.name}" for fr in tb[-3:][::-1])
         cmd, why, src = None, f"błąd planu: {type(e).__name__}: {e} ({where})", "błąd"
+        _err["n"] += 1
+        if _err["n"] >= ERR_RESET_N:        # 1.33.0: powtarzajacy sie blad - stan w pamieci od nowa (bez restartu aplikacji)
+            _reset_mem()
+            _log({"kind": "blad", "txt": f"{ERR_RESET_N} błędy planu z rzędu – automatyczny reset stanu sterowania",
+                  "why": why[:200], "ok": False, "soc": state.get("soc")})
+    else:
+        _err["n"] = 0
     if cmd:
         cmd["src"] = src
     state["hold"] = False
