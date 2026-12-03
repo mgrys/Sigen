@@ -11,7 +11,9 @@
         android:contentDescription="@string/widget_name"
         android:scaleType="fitCenter" />
 
-    <View
+    <!-- 1.32.1: FrameLayout zamiast View - widzet (RemoteViews) przyjmuje tylko wybrane klasy widokow,
+         zwykly View dawal "Nie mozna wczytac widzetu" -->
+    <FrameLayout
         android:id="@+id/widget_refresh"
         android:layout_width="48dp"
         android:layout_height="48dp"

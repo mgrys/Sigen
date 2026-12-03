@@ -2,6 +2,12 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.32.1] - 2026-12-03
+
+### Poprawiono
+- **Android: widżet pokazywał „Nie można wczytać widżetu”** – w układzie widżetu był widok, którego Android nie
+  dopuszcza w widżetach (pole dotyku odświeżania). Teraz widżet się wyświetla.
+
 ## [1.32.0] - 2026-12-03
 
 ### Dodano
