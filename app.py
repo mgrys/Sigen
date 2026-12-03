@@ -37,7 +37,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.32.1"
+__version__ = "1.32.2"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------

@@ -87,7 +87,7 @@ state = {"tryb": "wyl", "desired": None, "reason": None, "applied": None, "appli
          "src": None, "write": False, "soc": None, "manual": None, "last_mode": None, "note": None}
 _alerts = {}           # rodzaj -> {"since": ts, "sent": ts | None}
 _mm = {"since": None, "txt": None, "miss": 0, "logged": False, "reg": None, "reg_ts": 0}
-_latch = {}            # godzina (ts) -> True, gdy cel SOC tej godziny osiagniety
+_latch = {}            # godzina (ts) -> (tryb planu, cel SOC), gdy cel tej godziny osiagniety; "manual" -> od (reczne)
 # 1.26: standby z planu przy nadwyzce PV ponad prognoze -> samozuzycie bez rozladowania (nadwyzka PV do magazynu, nie do
 # sieci). Plan liczony z prognozy (np. pochmurno), a wyszlo slonce: energia z PV w magazynie przyda sie na autokonsumpcje
 # albo sprzedaz w drogiej godzinie. Wlaczenie przy nadwyzce >= PV_OVR_ON kW przez PV_OVR_ON_S, wylaczenie, gdy
@@ -430,11 +430,16 @@ def decide(data, soc, soc_ts, now, limits):
     cap = float((data.get("params") or {}).get("cap_kwh") or 0)
     cmd = {"hour": h["ts"], "hour_txt": f"{h.get('day', '')} {h.get('t', '')}".strip(), "plan": mode,
            "label": h.get("label"), "target": target, "charge_kw": None, "discharge_kw": None}
-    reached = _latch.get(h["ts"])
+    # 1.32.2: blokada "cel osiagniety" pamieta tryb i cel, przy ktorym zadzialala - gdy plan przeliczy sie w tej samej
+    # godzinie na wyzszy cel ladowania (nizszy cel sprzedazy), blokada przestaje dzialac (wczesniej zostawal standby)
+    lt = _latch.get(h["ts"])
+    lt = lt if isinstance(lt, tuple) and lt[0] == mode and target is not None else None
     if mode == "grid":
+        reached = lt is not None and target <= lt[1] + SOC_TOL
         if reached or (target is not None and soc >= target - SOC_TOL):
-            _latch[h["ts"]] = True
-            cmd.update(ems=1, why=f"ładowanie z sieci – osiągnięty SOC z planu {target:.0f} %, standby do końca godziny")
+            if not reached:
+                _latch[h["ts"]] = (mode, target)
+            cmd.update(ems=1, why=f"ładowanie z sieci – osiągnięty SOC z planu {target:.0f} % (teraz {soc:.0f} %), standby do końca godziny")
         else:
             kw = _pace((target - soc) / 100 * cap / ETA, now, h["ts"], p_chg) if cap and target is not None else p_chg
             kw = min(p_chg, _steady(kw, "grid", h["ts"]))
@@ -455,9 +460,11 @@ def decide(data, soc, soc_ts, now, limits):
         else:
             cmd.update(ems=4, charge_kw=kw, why=f"PV do magazynu {kw:g} kW (PV {pv:.1f} kW), dom z sieci")
     elif mode == "export":
+        reached = lt is not None and target >= lt[1] - SOC_TOL
         if reached or (target is not None and soc <= target + SOC_TOL):
-            _latch[h["ts"]] = True
-            cmd.update(ems=1, why=f"sprzedaż z magazynu – osiągnięty SOC z planu {target:.0f} %, standby do końca godziny")
+            if not reached:
+                _latch[h["ts"]] = (mode, target)
+            cmd.update(ems=1, why=f"sprzedaż z magazynu – osiągnięty SOC z planu {target:.0f} % (teraz {soc:.0f} %), standby do końca godziny")
         else:
             kw = _pace((soc - target) / 100 * cap * ETA, now, h["ts"], p_dis) if cap and target is not None else p_dis
             kw = min(p_dis, _steady(kw, "export", h["ts"]))
@@ -486,7 +493,7 @@ def decide(data, soc, soc_ts, now, limits):
             _pv_ovr.update(on=False, since=None)
         if cmd["ems"] == 2:          # samozuzycie: limity ladowania (40032) i rozladowania (40034) na pelna moc
             cmd["charge_kw"], cmd["discharge_kw"] = P_MAX, (0 if mode == "nodis" else P_MAX)
-    for k in [k for k in _latch if k < now - 7200]:
+    for k in [k for k in _latch if isinstance(k, (int, float)) and k < now - 7200]:   # 1.32.2: bez klucza "manual"
         _latch.pop(k, None)
     return cmd, cmd["why"]
 

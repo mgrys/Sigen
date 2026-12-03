@@ -2,6 +2,16 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.32.2] - 2026-12-03
+
+### Poprawiono
+- **Sterowanie falownikiem po trybie ręcznym:** po zakończeniu sterowania ręcznego strategia przestawała wydawać polecenia
+  („błąd planu: TypeError: '<' not supported between instances of 'str' and 'float'”) i oddawała sterowanie falownikowi
+  aż do ponownego uruchomienia aplikacji.
+- **Standby zamiast ładowania / sprzedaży po przeliczeniu planu:** gdy w danej godzinie osiągnięto cel SOC, a plan
+  przeliczył się (np. nowe ceny) na wyższy cel ładowania lub niższy cel sprzedaży, falownik zostawał w standby do końca
+  godziny („osiągnięty SOC z planu 64 %” przy 47 %). Teraz wraca do ładowania / sprzedaży; w opisie także bieżący SOC.
+
 ## [1.32.1] - 2026-12-03
 
 ### Poprawiono
