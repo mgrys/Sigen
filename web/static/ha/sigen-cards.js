@@ -16,7 +16,7 @@
 //                                       + ustawienia strategii i sterowanie (PIN aplikacji); opcje tiles / control / settings / chart / table: false
 // Wspólne opcje:  api: http://192.168.1.10:8000   (domyślnie ten sam host co HA, port 8000)
 //                 title: "…"                         (nagłówek karty; title: "" – bez nagłówka)
-const SIGEN_CARDS_VERSION = '1.169.0';
+const SIGEN_CARDS_VERSION = '1.171.0';
 const SIGEN_DEF_API = (window.SIGEN_API_DEFAULT || window.SIGEN_API || `${location.protocol}//${location.hostname}:8000`).replace(/\/$/, '');
 
 // kolory serii jak w aplikacji (jasny / ciemny motyw)
@@ -1232,7 +1232,7 @@ class SigenPstrykCard extends SigenBase {
       sgTile('c-red', 'Koszt miesiąca', z2(M.cost), 'zł', `w tym stałe ok. ${z2(M.fixed_gross)} zł`) + sgTile('c-red', 'Pobór', M.imp.toFx(2), 'kWh') +
       sgTile('c-green', 'Oddanie', M.exp.toFx(2), 'kWh') +
       (I && I.tarcza_avg != null ? sgTile(I.tarcza > 0.005 ? 'c-green' : 'c-blue', 'Tarcza Pstryk', '≈' + I.tarcza.toFx(2), 'zł',
-        `średni koszt energii z opłatą za obsługę ≈ ${I.tarcza_avg.toFx(3)} zł/kWh · limit ${I.tarcza_cap.toFx(2)} zł/kWh` + (I.tarcza > 0.005 ? ' – zniżka na fakturze' : ' – bez zniżki')) : '') +
+        `średni koszt energii${I.tarcza_margin_in_cap === false ? ' (bez opłaty za obsługę)' : ' z opłatą za obsługę'} ≈ ${I.tarcza_avg.toFx(3)} zł/kWh · limit ${I.tarcza_cap.toFx(2)} zł/kWh` + (I.tarcza > 0.005 ? ' – zniżka na fakturze' : ' – bez zniżki')) : '') +
       (I ? sgTile('c-green', `Depozyt na fakturę (${mn(I.month)})`, I.deposit.toFx(2), 'zł', `${this.esc(I.deposit_src)} · zarobiony w ${mn(I.month, -1)} (poprawka depozytu – w aplikacji)`) +
         sgTile(I.to_pay > 0.005 ? 'c-red' : 'c-green', `Faktura za ${mn(I.month)} (szac.)`, I.to_pay > 0.005 ? I.to_pay.toFx(2) : '0,00', 'zł',
           `koszt ${I.cost.toFx(2)} (energia ${I.parts.energy.toFx(2)} + dystrybucja ${I.parts.dist.toFx(2)} + obsługa ${I.parts.service.toFx(2)}) − Tarcza ${I.tarcza.toFx(2)} − depozyt ${I.deposit.toFx(2)} zł` +

@@ -11,4 +11,7 @@
     <string name="no_connection_msg">Nie udało się połączyć z %1$s (%2$s).\n\nSprawdź, czy komputer z aplikacją jest włączony, telefon jest w tej samej sieci Wi-Fi, a zapora Windows wpuszcza port aplikacji.</string>
     <string name="retry">Ponów</string>
     <string name="change_address">Zmień adres</string>
+    <string name="widget_name">Sigen – przepływy energii</string>
+    <string name="widget_desc">PV, dom, magazyn (SOC) i sieć teraz – odświeżanie co ok. 1 min przy włączonym ekranie</string>
+    <string name="widget_refresh">Odśwież</string>
 </resources>

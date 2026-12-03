@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        FlowWidget.requestUpdate(this);     // po wyjsciu z aplikacji widzet pokazuje swiezy stan
         pausedAt = SystemClock.elapsedRealtime();
         CookieManager.getInstance().flush();
         web.onPause();
@@ -189,6 +190,7 @@ public class MainActivity extends Activity {
                 return;
             }
             prefs.edit().putString(KEY_URL, url).apply();
+            FlowWidget.requestUpdate(MainActivity.this);     // widzet od razu z nowego adresu
             dialog.dismiss();
             web.clearHistory();
             loadDashboard();

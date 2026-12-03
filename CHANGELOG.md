@@ -2,6 +2,25 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.32.0] - 2026-12-03
+
+### Dodano
+- **Android: widżet na ekran główny „Sigen – przepływy energii”** – bieżący stan jak schemat „Teraz”: PV u góry,
+  magazyn na dole (moc, SOC jako pierścień wokół ikony, ładuje / oddaje), sieć z lewej (z sieci / do sieci), dom z prawej;
+  linie w kolorach serii, grubość wg mocy, strzałki kierunku przepływu. Dane z `/api/live` z adresu podanego w aplikacji.
+  Odświeżanie co ok. 1 min, tylko gdy telefon jest wybudzony (bez zużycia baterii przy wyłączonym ekranie), ↻ w prawym
+  górnym rogu – od razu, dotknięcie widżetu otwiera aplikację. Bez połączenia: ostatnie dane z napisem „brak połączenia”.
+  Rozmiar zmienny (domyślnie 4×2), jasny / ciemny wg motywu telefonu. Dodanie: przytrzymaj ekran główny → Widżety → Sigen PV.
+
+## [1.31.2] - 2026-11-24
+
+### Zmieniono
+- **Tarcza Pstryk od 1.01.2027:** limit 0,50 zł/kWh netto (0,615 zł z VAT) dotyczy samej energii, a opłata za obsługę
+  (0,08 zł/kWh netto) jest doliczana ponad limit (regulamin „Tarcza Pstryk 2027” i komunikat Pstryka). Do końca 2026
+  bez zmian – limit obejmuje też opłatę za obsługę. Od 2027: cena zakupu przy Tarczy w strategii = limit + opłata za
+  obsługę + dystrybucja + akcyza, średnia do Tarczy i zniżka na szacunku faktury liczone bez opłaty za obsługę.
+  Pole „limit Tarczy” w Strategii zmienia limit bieżącego roku (`[strategia] tarcza_2027_limit_zl_kwh`, domyślnie 0,615).
+
 ## [1.31.1] - 2026-11-21
 
 ### Poprawiono
@@ -15,6 +34,7 @@ Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [S
   Pod polem klucza stan połączenia (ostatnia synchronizacja albo błąd Pstryka) i przycisk **„Sprawdź klucz”** – od razu
   zapytanie do API Pstryka (`POST /api/pstryk/test`, `GET /api/pstryk/status`). Nowy klucz – historia pobierana od nowa.
 - Ustawienia: opisy pól Pradcast i Pstryk w jednym bloku tekstu (wcześniej rozbijane na kolumny).
+- Formularz uwag do autora („Wyślij e-mailem”) – nowy adres autora.
 
 ## [1.31.0] - 2026-11-20
 

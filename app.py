@@ -37,7 +37,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.31.1"
+__version__ = "1.32.0"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1747,22 +1747,29 @@ def _deposit_for(m0, depth=0):
     carry = 0.0
     if depth < 12:          # reszta z faktury za poprzedni miesiac
         pdep, _src, _c = _deposit_for(pm, depth + 1)
-        cap = strat_limits().get("tarcza") or 0.61
+        cap, avg = _tarcza_month_avg(prev, pm)
         imp = prev.get("imp") or 0
-        avg = ((prev.get("energy_net") or 0) + (prev.get("service") or 0)) * 1.23 / imp if imp > 0.5 else None
         tz = max(0.0, avg - cap) * imp if avg is not None and strat_limits().get("tarcza_mode", "auto") != "nie" else 0.0
         carry = round(max(0.0, pdep - ((prev.get("cost") or 0) - tz)), 2)
     dep = round((prev.get("sold") or 0) + carry, 2)
     return dep, "z oddania w poprzednim miesiącu" + (f" + reszta {carry:.2f} zł" if carry > 0.005 else ""), carry
 
 
+def _tarcza_month_avg(summ, d):
+    """1.31.2: (limit, srednia do Tarczy) za miesiac - do 2026 energia + oplata za obsluge, od 2027 sama energia (z VAT)."""
+    r = tarcza_rule(d)
+    imp = summ.get("imp") or 0
+    if imp <= 0.5:
+        return r["cap"], None
+    return r["cap"], ((summ.get("energy_net") or 0) + ((summ.get("service") or 0) if r["margin_in_cap"] else 0)) * 1.23 / imp
+
+
 def pstryk_invoice(m0, cur, prev):
     """Szacunek faktury za miesiac m0: koszt (energia + dystrybucja + oplata za obsluge + akcyza, z VAT)
     - zniżka z Tarczy (srednia energii z oplata za obsluge ponad limit x pobor) - depozyt zarobiony w poprzednim miesiacu."""
     key = m0.strftime("%Y-%m")
-    cap = strat_limits().get("tarcza") or 0.61
+    cap, avg = _tarcza_month_avg(cur, m0)
     imp = cur.get("imp") or 0
-    avg = ((cur.get("energy_net") or 0) + (cur.get("service") or 0)) * 1.23 / imp if imp > 0.5 else None
     mode = strat_limits().get("tarcza_mode", "auto")
     tarcza = round(max(0.0, avg - cap) * imp, 2) if avg is not None and mode != "nie" else 0.0
     dep, src, carry = _deposit_for(m0)
@@ -1772,7 +1779,7 @@ def pstryk_invoice(m0, cur, prev):
     cost = round(cur.get("cost") or 0, 2)
     total = round(cost - tarcza - dep, 2)
     return {"month": key, "cost": cost, "parts": gross, "tarcza": tarcza, "tarcza_avg": None if avg is None else round(avg, 4),
-            "tarcza_cap": cap, "deposit": round(dep, 2), "deposit_src": src, "deposit_carry": carry,
+            "tarcza_cap": cap, "tarcza_margin_in_cap": tarcza_rule(m0)["margin_in_cap"], "deposit": round(dep, 2), "deposit_src": src, "deposit_carry": carry,
             "deposit_prev_calc": round(prev.get("sold") or 0, 2), "to_pay": max(0.0, total), "left": round(max(0.0, -total), 2),
             "next_deposit": round(cur.get("sold") or 0, 2)}
 
@@ -1898,12 +1905,13 @@ LIMIT_KEYS = {"sell_floor": "sprzedaz_z_magazynu_od", "buy_cap": "ladowanie_z_si
               "p_charge": "moc_ladowania_z_sieci_maks_kw", "p_discharge": "moc_sprzedazy_maks_kw",
               "standby_below_w": "standby_ponizej_w", "tarcza": "tarcza_limit_zl_kwh",
               "tarcza_rezerwa": "tarcza_rezerwa_proc", "legal_days": "sprzedaz_tylko_z_pv_dni",
-              "auto_margin": "tryb_auto_min_zysk_zl_kwh"}
+              "auto_margin": "tryb_auto_min_zysk_zl_kwh", "tarcza_2027": "tarcza_2027_limit_zl_kwh"}
 LIMIT_RANGE = {"p_charge": (0.5, 30, "moc 0,5–30 kW"), "p_discharge": (0.5, 30, "moc 0,5–30 kW"),
                "standby_below_w": (0, 3000, "próg 0–3000 W"), "tarcza": (0, 5, "limit tarczy 0–5 zł/kWh"),
+               "tarcza_2027": (0, 5, "limit tarczy 0–5 zł/kWh"),
                "tarcza_rezerwa": (0, 100, "rezerwa 0–100 %"), "legal_days": (1, 366, "okres 1–366 dni"),
                "auto_margin": (0, 3, "minimalny zysk 0–3 zł/kWh")}
-LIMIT_DEFAULTS = {"tarcza": "0.61", "tarcza_rezerwa": "60", "legal_days": "7", "auto_margin": "0.20"}
+LIMIT_DEFAULTS = {"tarcza": "0.61", "tarcza_2027": "0.615", "tarcza_rezerwa": "60", "legal_days": "7", "auto_margin": "0.20"}
 AUTO_MARGIN_DEFAULT = 0.20
 # 1.23: tryb cen strategii - "progi" (sprzedaz / zakup wg pulapow) albo "auto" (zysk po kosztach, pulapy jako bezpieczniki)
 PRICE_MODES = {"progi": "progi ręczne", "auto": "auto – zysk po kosztach"}
@@ -1989,6 +1997,17 @@ def _legal_caps(hours, pl, budget, use_fc=True, pool=False, stored0=None):
 
 
 TARCZA_MARGIN_DEFAULT = 0.098   # zl/kWh brutto - marza / oplata handlowa Pstryka (0,08 netto), gdy brak danych
+TARCZA_2027_CAP = 0.615         # 1.31.2: Tarcza 2027 - 0,50 zl/kWh netto (regulamin par. 3), z VAT
+
+
+def tarcza_rule(d, lim=None):
+    """1.31.2: zasady Tarczy Pstryk wg roku. Do 2026 limit obejmuje tez oplate za obsluge; od 1.01.2027 limit 0,50 zl netto
+    dotyczy samej energii, a oplata za obsluge (0,08 netto) jest doliczana ponad limit (regulamin Tarcza Pstryk 2027
+    i komunikat Pstryka). key = ustawienie edytowane polem limitu na stronie."""
+    lim = lim if lim is not None else strat_limits()
+    if d.year >= 2027:
+        return {"cap": lim.get("tarcza_2027") or TARCZA_2027_CAP, "margin_in_cap": False, "key": "tarcza_2027", "year": d.year}
+    return {"cap": lim.get("tarcza") or 0.61, "margin_in_cap": True, "key": "tarcza", "year": d.year}
 
 
 def strat_limits():
@@ -2022,15 +2041,17 @@ def tarcza_info(lim, now=None):
     Tarcza ogranicza srednia cene samej energii w miesiacu (z VAT) do limitu. Gdy srednia jest powyzej limitu, kazda
     kWh energii kosztuje tyle samo (limit) - niezaleznie od godziny zakupu. Zostaja skladniki zalezne od kWh, ktorych
     tarcza nie obejmuje: marza / oplata handlowa Pstryka, dystrybucja zmienna, akcyza (z VAT).
-    efektywna cena zakupu = limit + marza + dystrybucja + akcyza  [zl/kWh brutto]."""
-    cap = lim.get("tarcza") or 0.61
+    efektywna cena zakupu = limit + dystrybucja + akcyza (do 2026; od 2027 + oplata za obsluge)  [zl/kWh brutto]."""
+    now = now or time.time()
+    d = dt.date.fromtimestamp(now)
+    rule = tarcza_rule(d, lim)
+    cap = rule["cap"]
     mode = lim.get("tarcza_mode", "auto")
-    out = {"cap": cap, "mode": mode, "active": False, "avg": None, "eff_buy": None, "margin": None, "rest": None}
+    out = {"cap": cap, "mode": mode, "active": False, "avg": None, "eff_buy": None, "margin": None, "rest": None,
+           "margin_in": rule["margin_in_cap"], "margin_add": 0.0, "cap_key": rule["key"], "year": rule["year"]}
     if not pstryk.enabled() or mode == "nie":
         out["reason"] = "wyłączona" if mode == "nie" else "brak Pstryka"
         return out
-    now = now or time.time()
-    d = dt.date.fromtimestamp(now)
     ms = day_range(d.replace(day=1))[0]
     con = db_connect()
     try:
@@ -2041,7 +2062,9 @@ def tarcza_info(lim, now=None):
     imp = sum(r.get("imp") or 0 for r in month)
     if imp > 0.5:
         # 1.23: srednia jak na fakturze Pstryka - energia + oplata za obsluge (marza 0,08 zl/kWh netto), z VAT
-        out["avg"] = round(sum((r.get("energy_net") or 0) + (r.get("service") or 0) for r in month) * 1.23 / imp, 3)
+        # 1.31.2: od 2027 sama energia (oplata za obsluge poza Tarcza)
+        out["avg"] = round(sum((r.get("energy_net") or 0) + ((r.get("service") or 0) if rule["margin_in_cap"] else 0)
+                               for r in month) * 1.23 / imp, 3)
         out["month_kwh"] = round(imp, 1)
     rimp = sum(r.get("imp") or 0 for r in recent)
     if rimp > 0.5:
@@ -2050,8 +2073,10 @@ def tarcza_info(lim, now=None):
     margin = out["margin"] if out["margin"] is not None else TARCZA_MARGIN_DEFAULT
     rest = out["rest"] if out["rest"] is not None else 0.10
     # 1.23: limit Tarczy obejmuje tez oplate za obsluge (sprawdzone na fakturze) - marzy nie doliczamy
-    out["eff_buy"] = round(cap + rest, 4)
-    out["margin_in_cap"] = round(margin, 4)
+    # 1.31.2: od 2027 oplata za obsluge poza limitem - doliczana do kazdej kWh
+    out["margin_add"] = 0.0 if rule["margin_in_cap"] else round(margin, 4)
+    out["eff_buy"] = round(cap + out["margin_add"] + rest, 4)
+    out["margin_in_cap"] = round(margin, 4) if rule["margin_in_cap"] else 0.0
     try:      # 1.24: cena z Tarcza wg stref taryfy dystrybucyjnej (najtansza / najdrozsza strefa w najblizszym dniu roboczym)
         t0 = dt.datetime.combine(d, dt.time(0))
         while prices.is_free_day(t0.date()):
@@ -2079,7 +2104,7 @@ def _tarcza_buy(tz, ts, tariff=None):
     try:
         tariff = tariff or prices.load_tariff()
         p = prices.price_parts(tariff, 0.0, 0.0, prices.zone_for(tariff, dt.datetime.fromtimestamp(ts)))
-        return round(tz["cap"] + (p["dist"] + prices.AKCYZA) * (1 + prices.VAT), 4)
+        return round(tz["cap"] + (tz.get("margin_add") or 0) + (p["dist"] + prices.AKCYZA) * (1 + prices.VAT), 4)
     except Exception:  # noqa: BLE001
         return tz["eff_buy"]
 
@@ -2579,6 +2604,10 @@ def release_inverter():
 def api_strategy_limits(payload: dict = Body(...)):
     """Pulapy cenowe strategii: {"sell_floor": 2.5, "buy_cap": 0.8} (puste = brak) - zapis w config.ini [strategia]."""
     vals = {}
+    ck = tarcza_rule(dt.date.today())["key"]           # 1.31.2: pole „limit Tarczy” = limit biezacego roku
+    if ck != "tarcza" and "tarcza" in payload:
+        payload = {**payload, ck: payload["tarcza"]}
+        payload.pop("tarcza")
     if "legal_basis" in payload:
         lb = str(payload.get("legal_basis") or "dni").strip().lower()
         if lb not in ("dni", "pula"):

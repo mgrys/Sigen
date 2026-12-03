@@ -314,6 +314,8 @@ wylogowuje wszystkie urządzenia.
 Aplikacja na Androida (8.0+): pobierz `SigenPV-android-x.y.z.apk` z [Releases](https://github.com/mgrys/Sigen/releases),
 zainstaluj (Android zapyta o zgodę na instalację z nieznanego źródła) i podaj adres komputera. Aplikacja wyświetla
 ten sam dashboard na pełnym ekranie; adres zmienisz przyciskiem „adres serwera” w stopce strony.
+Aplikacja ma też **widżet na ekran główny** (przytrzymaj ekran główny → Widżety → Sigen PV): bieżące przepływy PV, domu,
+magazynu (SOC) i sieci, odświeżane co ok. 1 min przy włączonym ekranie; ↻ w rogu odświeża od razu.
 Spoza domu nie otwieraj portu w routerze: użyj VPN, np. Tailscale.
 
 ### Gdzie są dane

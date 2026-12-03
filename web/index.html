@@ -1856,7 +1856,7 @@ const MONTHN = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'l
 const monthName = (key, d = 0) => { const [y, m] = key.split('-').map(Number), i = (m - 1 + d + 12) % 12; return MONTHN[i]; };
 const tarczaTile = I => !I || I.tarcza_avg == null ? '' :
   ctile((I.tarcza > 0.005 ? 'c-green' : 'c-blue') + '', 'Tarcza Pstryk', '≈' + I.tarcza.toFx(2), 'zł',
-    `średni koszt energii z opłatą za obsługę ≈ ${I.tarcza_avg.toFx(3)} zł/kWh · limit ${I.tarcza_cap.toFx(2)} zł/kWh` +
+    `średni koszt energii${I.tarcza_margin_in_cap === false ? ' (bez opłaty za obsługę – od 2027 poza limitem)' : ' z opłatą za obsługę'} ≈ ${I.tarcza_avg.toFx(3)} zł/kWh · limit ${I.tarcza_cap.toFx(2)} zł/kWh` +
     (I.tarcza > 0.005 ? ' – zniżka na fakturze' : ' – poniżej limitu, bez zniżki'));
 const invoiceTiles = I => !I ? '' :
   ctile('c-green', `Depozyt na fakturę (${monthName(I.month)})`, I.deposit.toFx(2), 'zł',
@@ -2208,10 +2208,10 @@ async function loadStrategy() {
     })() +
     (P.tarcza && P.tarcza.mode !== 'nie' && P.tarcza.reason !== 'brak Pstryka' ? ctile(P.tarcza.active ? 'c-green' : 'c-blue', 'Tarcza Pstryk',
       P.tarcza.active ? 'działa' : 'nie działa', '',
-      esc(P.tarcza.reason || '') + (P.tarcza.active && P.tarcza.eff_buy ? (P.tarcza.eff_buy_zones ? ` · zakup w tym miesiącu: limit ${P.tarcza.cap.toFx(2)} zł (obejmuje też opłatę za obsługę) + dystrybucja strefy taryfy i akcyza = ` +
+      esc(P.tarcza.reason || '') + (P.tarcza.active && P.tarcza.eff_buy ? (P.tarcza.eff_buy_zones ? ` · zakup w tym miesiącu: limit ${P.tarcza.cap.toFx(2)} zł` + (P.tarcza.margin_add ? ` + opłata za obsługę ${P.tarcza.margin_add.toFx(3)} zł (od 2027 poza limitem)` : ' (obejmuje też opłatę za obsługę)') + ` + dystrybucja strefy taryfy i akcyza = ` +
           Object.entries(P.tarcza.eff_buy_zones).map(([k, v]) => `${v.toFx(2)} zł (${esc(k)})`).join(' · ') + ' – plan ładuje z sieci w najtańszej strefie, pod sprzedaż'
         : ` · zakup w tym miesiącu liczony po stałej cenie ${P.tarcza.eff_buy.toFx(2)} zł/kWh` +
-        ` (limit ${P.tarcza.cap.toFx(2)} – obejmuje też opłatę za obsługę – + dystrybucja i akcyza ${(P.tarcza.rest ?? 0.10).toFx(2)}) – ładowanie z sieci pod dom się nie opłaca, tylko pod sprzedaż`) +
+        ` (limit ${P.tarcza.cap.toFx(2)}` + (P.tarcza.margin_add ? ` + opłata za obsługę ${P.tarcza.margin_add.toFx(3)}` : ' – obejmuje też opłatę za obsługę –') + ` + dystrybucja i akcyza ${(P.tarcza.rest ?? 0.10).toFx(2)}) – ładowanie z sieci pod dom się nie opłaca, tylko pod sprzedaż`) +
         (P.reserve_price ? ` · rezerwa pod sprzedaż do ${P.tarcza_rezerwa} % (wyceniana ${P.reserve_price.toFx(2)} zł/kWh)` : '') : '')) : '');
   popTiles($('sttiles'));
   const ae = document.activeElement?.id;
@@ -3459,7 +3459,7 @@ $('cfg-stop').onclick = async () => {
 fetch('/api/version').then(r => r.json()).then(v => $('ver').textContent = 'v' + v.version).catch(() => {});
 
 // ---- uwagi do autora ----
-const FB_TO = ['mgrys', 'opteam.pl'].join('@');       // adres autora
+const FB_TO = ['marek.grys', 'gmail.com'].join('@');       // adres autora (1.31.1: prywatny)
 const FB_REPO = 'https://github.com/mgrys/Sigen';
 let fbVer = '';
 fetch('/api/version').then(r => r.json()).then(v => fbVer = v.version).catch(() => {});
