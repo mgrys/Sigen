@@ -37,7 +37,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.34.0"
+__version__ = "1.35.0"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -726,8 +726,60 @@ def api_shutdown():
     if config.SERVICE:
         return JSONResponse({"ok": False, "error": "aplikacja działa jako usługa Windows – zatrzymasz ją w Usługach Windows "
                              "(„Sigen PV Monitor”) albo odinstalowując usługę"}, status_code=400)
-    threading.Thread(target=lambda: (time.sleep(1), os._exit(0)), daemon=True).start()
+    def _later():
+        time.sleep(1)
+        try:
+            release_inverter()          # 1.34.1: oddanie sterowania falownikowi przed zamknieciem (tez przy aktualizacji)
+        except Exception as e:  # noqa: BLE001
+            print(f"oddanie sterowania: {e}")
+        os._exit(0)
+    threading.Thread(target=_later, daemon=True).start()
     return {"ok": True}
+
+
+# --- 1.35: nowa wersja na GitHubie - pasek na dole strony ---------------------------------------------------------------
+UPD_URL = "https://api.github.com/repos/mgrys/Sigen/releases/latest"
+UPD_EVERY = 6 * 3600          # s - GitHub bez klucza: limit 60 zapytan / h z jednego adresu, tu 4 na dobe
+UPD = {"latest": None, "url": None, "setup_url": None, "published": None, "checked": None, "error": None}
+
+
+def _ver_t(v):
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:3])
+
+
+def update_check():
+    """Najnowsze wydanie (bez wersji testowych) z GitHub Releases: numer, strona wydania, link do instalatora."""
+    import urllib.request
+    req = urllib.request.Request(UPD_URL, headers={"Accept": "application/vnd.github+json",
+                                                   "User-Agent": f"SigenPVMonitor/{__version__}"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        j = json.loads(r.read().decode("utf-8"))
+    tag = str(j.get("tag_name") or "").lstrip("vV")
+    setup = next((a.get("browser_download_url") for a in j.get("assets") or []
+                  if str(a.get("name") or "").endswith("-setup.exe")), None)
+    UPD.update(latest=tag or None, url=j.get("html_url") or "https://github.com/mgrys/Sigen/releases/latest",
+               setup_url=setup, published=(j.get("published_at") or "")[:10] or None, checked=int(time.time()), error=None)
+
+
+def update_loop():
+    time.sleep(60)                # po starcie - bez obciazania pierwszych odczytow
+    while True:
+        if config.getb("serwer", "sprawdzaj_aktualizacje", True):
+            try:
+                update_check()
+            except Exception as e:  # noqa: BLE001 - brak internetu, limit GitHuba
+                UPD.update(error=f"{type(e).__name__}: {e}"[:200], checked=int(time.time()))
+        time.sleep(UPD_EVERY)
+
+
+@app.get("/api/update")
+def api_update():
+    """{"current", "latest", "newer", "url", "setup_url", "kind": exe | addon | python, ...} - dla paska na dole strony."""
+    kind = "addon" if os.environ.get("SUPERVISOR_TOKEN") else "exe" if config.FROZEN else "python"
+    newer = bool(UPD["latest"]) and _ver_t(UPD["latest"]) > _ver_t(__version__)
+    return {"current": __version__, **UPD, "newer": newer, "kind": kind,
+            "enabled": config.getb("serwer", "sprawdzaj_aktualizacje", True)}
 
 
 @app.post("/api/restart")
@@ -3212,6 +3264,7 @@ def start_background():
         threading.Thread(target=inverter_ctl.decide_loop, args=(compute_strategy, _soc_now, _ctl_limits),
                          daemon=True, name="inverter_ctl").start()
     threading.Thread(target=prices.loop, args=(db_connect,), daemon=True, name="prices").start()
+    threading.Thread(target=update_loop, daemon=True, name="update").start()      # 1.35: nowa wersja na GitHubie
     threading.Thread(target=pstryk.loop, args=(_pstryk_key, db_connect),
                      daemon=True, name="pstryk").start()
     if vallox.ENABLED:

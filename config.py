@@ -53,6 +53,7 @@ DEFAULTS = {
         "host": "0.0.0.0",           # 0.0.0.0 = dostep z telefonu w sieci domowej; 127.0.0.1 = tylko ten komputer
         "otworz_przegladarke": "tak",
         "pin": "",                   # PIN do zmian z innych urzadzen w sieci (telefon, aplikacja Android); puste = tylko podglad
+        "sprawdzaj_aktualizacje": "tak",   # 1.35: raz na 6 h pyta GitHub o najnowsze wydanie (pasek "nowa wersja" na stronie)
     },
     "baza": {
         "plik": "sigen.db",          # baza SQLite (wzgledem folderu danych)

@@ -2,6 +2,23 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.35.0] - 2026-12-08
+
+### Dodano
+- **Pasek na dole strony, gdy jest nowsza wersja:** aplikacja co 6 h sprawdza najnowsze wydanie na GitHubie
+  (github.com/mgrys/Sigen/releases) i pokazuje „Dostępna nowa wersja X – masz Y” z linkiem do instalatora (Windows),
+  do strony wydania („Co nowego”) albo podpowiedzią dla dodatku Home Assistant. „Ukryj” chowa pasek dla tej wersji.
+  Wyłączenie: Ustawienia → Strona → „Sprawdzaj nowe wersje” (`[serwer] sprawdzaj_aktualizacje`). Wysyłane jest tylko
+  zwykłe zapytanie o najnowsze wydanie (bez danych instalacji). API: `GET /api/update`.
+
+### Poprawiono
+- **Aktualizacja przy działającej aplikacji:** instalator zgłaszał „Wystąpił błąd podczas próby zamiany istniejącego pliku
+  … SigenPVMonitor.exe – Odmowa dostępu (DeleteFile, kod 5)”, gdy aplikacja pracowała w tle (autostart, bez usługi).
+  Teraz instalator przed podmianą plików sam ją zamyka: najpierw zwykłym zamknięciem przez stronę (jak „Zamknij
+  aplikację”), a gdy to nie zadziała – wymuszonym zakończeniem procesu. Po instalacji aplikacja uruchamia się jak zwykle.
+- **„Zamknij aplikację” (Ustawienia) oddaje sterowanie falownikowi** (Remote EMS = wyłączone) przed zamknięciem,
+  jeśli aplikacja nim sterowała – falownik wraca do trybu z aplikacji mySigen.
+
 ## [1.34.0] - 2026-12-07
 
 ### Zmieniono

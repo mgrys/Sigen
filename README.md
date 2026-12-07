@@ -305,8 +305,15 @@ logowania) i sam się podnosi po awarii. Wymaga jednorazowej zgody administrator
 folderze. Usługę zatrzymasz w „Usługach” Windows („Sigen PV Monitor”), a odinstalowanie programu ją usuwa.
 
 Program działa w tle, bez okna. Ponowne kliknięcie skrótu tylko otwiera stronę. Program zamkniesz w zakładce
-Ustawienia przyciskiem **Zamknij aplikację**. Żeby dane zapisywały się bez przerwy, komputer musi być włączony.
+Ustawienia przyciskiem **Zamknij aplikację** (albo w Menedżerze zadań: „Sigen PV Monitor”, proces `SigenPVMonitor.exe`).
+Żeby dane zapisywały się bez przerwy, komputer musi być włączony.
 Dobrze sprawdza się mały komputer, np. mini PC albo Raspberry Pi.
+
+**Aktualizacja:** gdy na GitHubie jest nowsza wersja, na dole strony pojawia się pasek z linkiem (od 1.35.0; wyłączysz
+go w Ustawieniach). Pobierz nowy `SigenPVMonitor-x.y.z-setup.exe` i uruchom go – ustawienia i dane zostają. Od wersji 1.35.0
+instalator sam zamyka działającą aplikację (i usługę); przy starszej wersji najpierw zamknij aplikację
+(Ustawienia → Zamknij aplikację), inaczej instalator zgłosi „Odmowa dostępu” przy zamianie pliku – wtedy zamknij ją
+i kliknij „Spróbuj ponownie”.
 
 ### Telefon i aplikacja Android
 

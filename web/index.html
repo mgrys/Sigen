@@ -423,6 +423,13 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
 .cfg-hit { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
 .cfg-planes { width: 100%; } .cfg-planes input { width: 100%; box-sizing: border-box; font: inherit; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 #sl-qr svg { width: 220px; height: auto; background: #fff; padding: 8px; border-radius: 8px; }
+/* 1.35: pasek "nowa wersja" na dole strony */
+#updbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+  justify-content: center; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; color: var(--text);
+  background: color-mix(in srgb, var(--eff-mid) 18%, var(--surface)); border-top: 1px solid var(--eff-mid); box-shadow: 0 -2px 8px #0003; }
+#updbar[hidden] { display: none; }
+#updbar a { color: inherit; font-weight: 600; }
+body.hasupd { padding-bottom: 56px; }
 #pinbox { position: fixed; inset: 0; background: #0008; display: flex; align-items: center; justify-content: center; z-index: 50; }
 #pinbox[hidden] { display: none; }
 #pinbox form { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; width: min(320px, 90vw); display: grid; gap: 10px; }
@@ -1252,6 +1259,7 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
           <option value="127.0.0.1">tylko ten komputer</option></select></label>
         <label>PIN do zmian z innych urządzeń<input data-k="serwer.pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="puste = z sieci tylko podgląd"></label>
         <label>Otwórz przeglądarkę przy starcie<select data-k="serwer.otworz_przegladarke"><option value="tak">tak</option><option value="nie">nie</option></select></label>
+        <label>Sprawdzaj nowe wersje (GitHub)<select data-k="serwer.sprawdzaj_aktualizacje"><option value="tak">tak</option><option value="nie">nie</option></select></label>
       </fieldset>
     </div>
     <div class="fs-act" style="margin-top:14px">
@@ -1292,6 +1300,7 @@ td.status { display: table-cell; text-align: left; white-space: normal; }   /* .
   <footer style="text-align:center;color:var(--muted);font-size:12px;padding:8px 0 16px">Sigen PV Monitor <span id="ver"></span>
     · autor: <b>Marek Grys</b> · <a href="https://github.com/mgrys/Sigen" target="_blank" rel="noopener">github.com/mgrys/Sigen</a>
     · licencja MIT · nieoficjalny projekt, niezwiązany z Sigenergy <span id="acc"></span></footer>
+  <div id="updbar" role="status" hidden></div>
   <div id="pinbox" hidden><form id="pinform">
     <b>PIN do sterowania</b>
     <span class="status" style="display:block" id="pinmsg">Zmiany z tego urządzenia wymagają PIN-u (raz – urządzenie zostanie zapamiętane).</span>
@@ -3501,6 +3510,28 @@ $('cfg-stop').onclick = async () => {
 };
 
 fetch('/api/version').then(r => r.json()).then(v => $('ver').textContent = 'v' + v.version).catch(() => {});
+// 1.35: pasek na dole, gdy na GitHubie jest nowsza wersja (ukrycie zapamietane dla tej wersji)
+async function checkUpdate() {
+  let u;
+  try { u = await (await fetch('/api/update')).json(); } catch (e) { return; }
+  const bar = $('updbar');
+  let hide = null;
+  try { hide = localStorage.getItem('sigen_upd_hide'); } catch (e) { /* brak localStorage */ }
+  const show = !!(u && u.newer && hide !== u.latest);
+  bar.hidden = !show; document.body.classList.toggle('hasupd', show);
+  if (!show) return;
+  const lnk = (href, txt) => `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
+  const how = u.kind === 'addon' ? 'Zaktualizuj dodatek w Home Assistant (Ustawienia → Dodatki → Sigen PV Monitor).'
+    : u.kind === 'exe' ? (u.setup_url ? lnk(u.setup_url, 'Pobierz instalator') : lnk(u.url, 'Pobierz instalator')) +
+      ' i uruchom go – ustawienia i dane zostaną.'
+    : lnk(u.url, 'Pobierz nową wersję') + ' (git pull albo plik zip z wydania).';
+  bar.innerHTML = `<span>⬆ Dostępna nowa wersja <b>${esc(u.latest)}</b>${u.published ? ` z ${esc(u.published)}` : ''} – masz ${esc(u.current)}.</span>` +
+    `<span>${how}</span><span>${lnk(u.url, 'Co nowego')}</span><button class="fs-btn" type="button" id="updx">Ukryj</button>`;
+  $('updx').onclick = () => { try { localStorage.setItem('sigen_upd_hide', u.latest); } catch (e) { /* brak localStorage */ }
+    bar.hidden = true; document.body.classList.remove('hasupd'); };
+}
+checkUpdate();
+setInterval(checkUpdate, 3600000);
 
 // ---- uwagi do autora ----
 const FB_TO = ['marek.grys', 'gmail.com'].join('@');       // adres autora (1.31.1: prywatny)

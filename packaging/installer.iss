@@ -70,7 +70,22 @@ begin
   Result := Exec(ExpandConstant('{sys}\sc.exe'), 'query SigenPVMonitor', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
-{ aktualizacja: zatrzymaj dzialajaca usluge, zanim pliki zostana podmienione }
+{ 1.34.1: aktualizacja przy dzialajacej aplikacji (bez uslugi - autostart, praca w tle bez okna): najpierw zamkniecie
+  przez strone (POST /api/shutdown - oddaje sterowanie falownikowi), potem awaryjnie taskkill; inaczej Windows blokuje
+  podmiane SigenPVMonitor.exe ("Odmowa dostepu", DeleteFile kod 5) }
+procedure StopRunningApp();
+var Code, Port: Integer;
+begin
+  Port := GetIniInt('serwer', 'port', 8000, 1, 65535, ExpandConstant('{localappdata}\SigenPVMonitor\config.ini'));
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-WebRequest -UseBasicParsing -Method Post ' +
+       '-TimeoutSec 5 -Uri http://127.0.0.1:' + IntToStr(Port) + '/api/shutdown | Out-Null } catch {}"',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(4000);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(1500);
+end;
+
+{ aktualizacja: zatrzymaj dzialajaca usluge albo aplikacje, zanim pliki zostana podmienione }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer;
 begin
@@ -80,6 +95,7 @@ begin
     ShellExec('runas', ExpandConstant('{sys}\sc.exe'), 'stop SigenPVMonitor', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Sleep(4000);
   end;
+  StopRunningApp();
 end;
 
 { konfiguracja WinSW (zapis przed sekcja [Run]): usluga na koncie systemowym, dane w folderze tego uzytkownika (%LOCALAPPDATA%\SigenPVMonitor) }
