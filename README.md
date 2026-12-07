@@ -91,7 +91,8 @@ dopóki nie przełączysz go na karcie *Strategia osobista*.
   danych), SOC, szczegóły; pod nim czas w każdym trybie (24 h, 7 dni).
 - **Bezpieczeństwo:** brak planu, brak świeżego odczytu SOC (> 3 min), wyłączenie sterowania albo zamknięcie aplikacji
   = oddanie sterowania falownikowi (40029 = 0, wraca tryb z aplikacji mySigen). Po każdym zapisie odczyt kontrolny,
-  ponowienie co 10 min. Granice SOC, limity przyłącza i rezerwę backup pilnuje sam falownik. Awaryjnie:
+  potem co minutę sam odczyt; zapis tylko rejestrów różniących się od polecenia (ochrona pamięci falownika), ponowny
+  zapis przy rozbieżności najwyżej co 10 min, licznik zapisów na dobę. Granice SOC, limity przyłącza i rezerwę backup pilnuje sam falownik. Awaryjnie:
   `python tools/inverter_release.py`. Gdy komputer z aplikacją nagle się wyłączy (bez oddania sterowania),
   falownik zostaje w ostatnim trybie – sprawdź wtedy aplikację mySigen.
 - **Wymagania:** serwer Modbus TCP włączony w aplikacji mySigen (ten sam co do odczytu). Polecenia z mySigen

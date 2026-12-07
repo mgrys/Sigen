@@ -2,6 +2,18 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.34.0] - 2026-12-07
+
+### Zmieniono
+- **Sterowanie falownikiem oszczędza pamięć falownika (EEPROM / Flash).** Dokumentacja Sigenergy nie podaje, czy rejestry
+  Remote EMS (40029, 40031, 40032, 40034) trafiają do pamięci nieulotnej o ograniczonej liczbie zapisów, więc:
+  - rejestr jest zapisywany tylko, gdy jego odczytana wartość różni się od polecenia – zmiana trybu nie przepisuje
+    niezmienionych limitów mocy,
+  - koniec przepisywania polecenia co 10 min – zostaje odczyt kontrolny co minutę; ponowny zapis tylko przy rozbieżności
+    (np. tryb ustawiony w mySigen) i najwyżej co 10 min, z wpisem w dzienniku,
+  - licznik zapisów rejestrów na dobę w karcie Strategia („zapisy rejestrów dziś: N”, `writes` w `/api/inverter/ctl`).
+  W praktyce kilka–kilkanaście zapisów na dobę (zmiany planu) zamiast ok. 150–600.
+
 ## [1.33.0] - 2026-12-03
 
 ### Dodano

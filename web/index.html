@@ -2109,6 +2109,7 @@ async function loadCtl() {
     : (c.tryb === 'probny' ? 'Próbnie (bez zapisu): ' : 'Teraz: ') + (des || 'brak polecenia – ' + (c.reason || '') + (c.tryb === 'wl' ? ' (sterowanie oddane falownikowi)' : ''));
   const sub = [
     ...((M || c.tryb === 'wl') && c.desired ? [c.applied ? `✓ ustawione ${hm(c.applied_ts)}` + (c.verify ? ` · odczyt: Remote EMS ${c.verify.enable}, tryb ${c.verify.mode}` : '') : 'wysyłam…'] : []),
+    ...(c.writes && (c.owned || c.writes.today) ? [`zapisy rejestrów dziś: ${c.writes.today}` + (c.writes.prev ? ` (poprzednio ${c.writes.prev.n})` : '')] : []),   // 1.34.0
     ...(c.error ? ['błąd: ' + c.error] : []),
   ];
   m.className = 'stnow' + (c.error ? ' err' : M ? ' man' : c.tryb === 'wl' ? ' on' : '');

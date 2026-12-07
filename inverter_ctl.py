@@ -742,8 +742,65 @@ def _check(rr, what):
         raise IOError(f"zapis {what}: {rr}")
 
 
+# --- 1.34.0: oszczedzanie pamieci falownika (EEPROM / Flash) ---------------------------------------------------------
+# Nie wiadomo, czy Sigen zapisuje rejestry Remote EMS w pamieci nieulotnej (dokumentacja tego nie podaje) - dlatego:
+#  - rejestr jest zapisywany tylko, gdy jego odczytana wartosc rozni sie od polecenia (zmiana trybu nie przepisuje
+#    niezmienionych limitow mocy),
+#  - bez okresowego przepisywania co REASSERT_S: co REG_CHECK_S sam odczyt kontrolny wszystkich rejestrow polecenia,
+#    ponowny zapis tylko przy rozbieznosci i najwyzej co REASSERT_S (np. tryb ustawiony w mySigen - bez "przeciagania liny"),
+#  - licznik zapisow rejestrow na dobe (strona, dziennik).
+_wcount = {"day": None, "n": 0, "prev": None}
+
+
+def _count_write(n=1):
+    day = time.strftime("%Y-%m-%d")
+    if _wcount["day"] != day:
+        if _wcount["day"]:
+            _wcount["prev"] = {"day": _wcount["day"], "n": _wcount["n"]}
+        _wcount.update(day=day, n=0)
+    _wcount["n"] += n
+
+
+def _expected(cmd):
+    """{adres: [wartosci]} rejestrow, ktore polecenie ustawia."""
+    exp = {REG_ENABLE: [1], REG_MODE: [cmd["ems"]]}
+    if cmd.get("charge_kw") is not None:
+        exp[REG_CHG] = _u32(cmd["charge_kw"] * 1000)
+    if cmd.get("discharge_kw") is not None:
+        exp[REG_DIS] = _u32(cmd["discharge_kw"] * 1000)
+    return exp
+
+
+def _read_regs(client, read_holding, exp):
+    """{adres: [wartosci]} odczytane (None, gdy blad odczytu)."""
+    out = {}
+    for addr, vals in exp.items():
+        rr = read_holding(client, addr, len(vals))
+        if rr is None or rr.isError():
+            return None
+        out[addr] = list(rr.registers)
+    return out
+
+
+def _write_diff(client, write, read_holding, exp):
+    """Zapis tylko rejestrow rozniacych sie od polecenia (40029 na koncu). Zwraca liczbe zapisow."""
+    try:
+        cur = _read_regs(client, read_holding, exp) or {}
+    except Exception:  # noqa: BLE001 - bez odczytu: zapis wszystkich
+        cur = {}
+    n = 0
+    for addr in [a for a in (REG_CHG, REG_DIS, REG_MODE, REG_ENABLE) if a in exp]:
+        if cur.get(addr) == exp[addr]:
+            continue
+        _check(write(client, addr, exp[addr]), f"{addr}={exp[addr]}")
+        n += 1
+    _count_write(n)
+    return n
+
+
 def _release(client, write, why, src=None):
     _check(write(client, REG_ENABLE, [0]), "40029=0")
+    _count_write(1)
     _owned_save(False)
     state.update(applied=None, applied_ts=int(time.time()), verify=None, error=None, last_txt=_txt(None))
     _problem("zapis", False, "błąd zapisu do falownika", "")
@@ -767,26 +824,34 @@ def apply(client, write, read_holding):
             return
         key = _key(cmd)
         same = state["applied"] == key
-        if same and now - (state["applied_ts"] or 0) < REASSERT_S:
-            if now - _mm["reg_ts"] >= REG_CHECK_S:      # odczyt kontrolny: czy ktos nie zmienil rejestrow Remote EMS
-                _mm["reg_ts"] = now
-                try:
-                    r1, r2 = read_holding(client, REG_ENABLE, 1), read_holding(client, REG_MODE, 1)
-                    if not r1.isError() and not r2.isError():
-                        en, md = r1.registers[0], r2.registers[0]
-                        _mm["reg"] = None if (en == 1 and md == cmd["ems"]) else \
-                            f"rejestry zmienione poza aplikacją: Remote EMS {en}, tryb {md} (wysłano tryb {cmd['ems']})"
-                        state["verify"] = {"enable": en, "mode": md}
-                except Exception:  # noqa: BLE001
-                    pass
-            return
+        exp = _expected(cmd)
+        if same:                                       # 1.34.0: bez okresowego przepisywania - sam odczyt kontrolny
+            if now - _mm["reg_ts"] < REG_CHECK_S:
+                return
+            _mm["reg_ts"] = now
+            try:
+                cur = _read_regs(client, read_holding, exp)
+            except Exception:  # noqa: BLE001
+                cur = None
+            if cur is None:
+                return
+            state["verify"] = {"enable": cur[REG_ENABLE][0], "mode": cur[REG_MODE][0]}
+            bad = [a for a in exp if cur.get(a) != exp[a]]
+            if not bad:
+                _mm["reg"] = None
+                return
+            en, md = cur[REG_ENABLE][0], cur[REG_MODE][0]
+            _mm["reg"] = (f"rejestry zmienione poza aplikacją: Remote EMS {en}, tryb {md} (wysłano tryb {cmd['ems']})"
+                          if (en != 1 or md != cmd["ems"]) else
+                          "limit mocy zmieniony poza aplikacją (" + ", ".join(str(a) for a in bad) + ")")
+            if now - (state["applied_ts"] or 0) < REASSERT_S:
+                return                                 # ponowny zapis najwyzej co REASSERT_S
         _owned_save(True)              # przed zapisem - przy czesciowym bledzie i tak oddamy sterowanie
-        if cmd.get("charge_kw") is not None:
-            _check(write(client, REG_CHG, _u32(cmd["charge_kw"] * 1000)), "40032")
-        if cmd.get("discharge_kw") is not None:
-            _check(write(client, REG_DIS, _u32(cmd["discharge_kw"] * 1000)), "40034")
-        _check(write(client, REG_MODE, [cmd["ems"]]), f"40031={cmd['ems']}")
-        _check(write(client, REG_ENABLE, [1]), "40029=1")
+        why_re = _mm.get("reg") if same else None
+        nw = _write_diff(client, write, read_holding, exp)
+        if why_re and nw:
+            _log({"kind": "ustawienie", "txt": f"ponowny zapis {nw} rejestr(ów) po rozbieżności", "why": why_re,
+                  "soc": state.get("soc")})
         ver = None
         try:
             r1, r2 = read_holding(client, REG_ENABLE, 1), read_holding(client, REG_MODE, 1)
@@ -854,6 +919,8 @@ def status():
     d["czas_7d"] = durations(7 * 86400)
     d["pauzy"] = PAUZY
     d["alerts"] = sorted(k for k, a in _alerts.items() if a.get("sent"))
+    d["writes"] = {"today": _wcount["n"] if _wcount["day"] == time.strftime("%Y-%m-%d") else 0,
+                   "prev": _wcount.get("prev")}   # 1.34.0: zapisy rejestrow do falownika
     d["mail"] = _notify is not None
     cmd = state.get("desired")
     d["tryb_txt"] = TRYBY.get(d["tryb"], d["tryb"])
