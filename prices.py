@@ -9,6 +9,8 @@ Zrodla:
     (cache w folderze danych; gdy brak sieci - wartosci wbudowane Tauron G13 2026)
 
 Konfiguracja wzoru w config.ini, sekcja [ceny].
+1.36: strefy (godziny) i stawki dystrybucji wszystkich grup G z modulu taryfy.py (TAURON: G11, G12, G12w, G12as, G13,
+G13s; PGE: G11, G12, G12w, G12n, G12as, G12e) - PGE bez zbioru URE, stawki 2026 wbudowane.
 """
 import datetime as dt
 import json
@@ -19,6 +21,7 @@ import urllib.parse
 import urllib.request
 
 import config
+import taryfy
 
 PSE_URL = "https://api.raporty.pse.pl/api/{ep}?$filter="
 OPERATOR = config.get("ceny", "operator", "tauron").lower()
@@ -48,6 +51,7 @@ MARZA = _f("marza_zl_kwh", 0.0732)            # marza sprzedawcy netto, zl/kWh
 AKCYZA = _f("akcyza_zl_kwh", 0.005)            # akcyza, zl/kWh (VAT liczony takze od niej)
 ZAKUP_BAZA = str(C.get("zakup_baza", "rce")).strip()       # rce | csdac
 SPRZEDAZ_BAZA = str(C.get("sprzedaz_baza", "rce")).strip()  # rce | csdac
+AS_NOC = str(C.get("g12as_noc", "within")).strip()            # 1.36: G12as - noc w ramach (within) / ponad (above) zuzycie z roku poprz.
 
 # Wartosci awaryjne (Tauron 2026, netto zl/kWh) - gdy nie da sie pobrac taryf
 FALLBACK = {
@@ -86,6 +90,11 @@ def _easter(y):
 def is_free_day(d):
     if d.weekday() >= 5:
         return True
+    return is_holiday(d)
+
+
+def is_holiday(d):
+    """1.36: swieto ustawowe (bez zwyklych sobot i niedziel)."""
     fixed = {(1, 1), (1, 6), (5, 1), (5, 3), (8, 15), (11, 1), (11, 11), (12, 24), (12, 25), (12, 26)}
     if (d.month, d.day) in fixed:
         return True
@@ -133,7 +142,7 @@ def _default_zone(tariff):
     return next(iter(zones), "off_peak")
 
 
-def load_tariff():
+def _load_ure():
     """Taryfa z cache/sieci; zwraca {'zones':..., 'dist':..., 'system':..., 'source':...}."""
     raw = None
     if TARIFF_CACHE.exists() and time.time() - TARIFF_CACHE.stat().st_mtime < TARIFF_MAX_AGE:
@@ -194,8 +203,74 @@ def load_tariff():
         return FALLBACK
 
 
+_tcache = {"t": 0, "val": None}
+
+
+def load_tariff():
+    """1.36: taryfa wybrana w Ustawieniach. Strefy i regula godzin z taryfy.py (wszystkie grupy G TAURON i PGE);
+    TAURON - stawki i ceny sprzedawcy z urzedu ze zbioru URE (gdy jest), PGE - stawki wbudowane."""
+    if _tcache["val"] is not None and time.time() - _tcache["t"] < 600 and _tcache.get("day") == dt.date.today():
+        return _tcache["val"]
+    g = taryfy.OPERATORS.get(OPERATOR, {}).get("groups", {}).get(TARYFA)
+    if g is None or OPERATOR == "tauron":
+        t = _load_ure()
+    else:
+        t = dict(FALLBACK)
+        try:       # oplaty systemowe (jakosciowa, OZE, kogeneracyjna) - wspolne dla OSD, ze zbioru URE (kopia w programie)
+            raw = json.loads((config.RES_DIR / "tariffs" / "tauron.json").read_text(encoding="utf-8"))
+            today = dt.date.today().isoformat()
+            sysc = next((p for p in raw["system_components"]
+                         if p["valid_from"] <= today and (p.get("valid_to") is None or today <= p["valid_to"])),
+                        raw["system_components"][-1])
+            t["system"] = {k: sysc.get(k, t["system"][k]) for k in ("quality_net", "oze_net", "cogeneration_net")}
+        except Exception:  # noqa: BLE001
+            pass
+        t.update(dist=g["dist"], energy_net=None, energy_name=None, missing_operator=False,
+                 source=f"{taryfy.OPERATORS[OPERATOR]['source']} (wbudowane)")
+    if g is not None:
+        try:
+            lab = taryfy.labels(g)
+            dist = t["dist"] if set(g["dist"]) <= set(t.get("dist") or {}) else g["dist"]    # brak zbioru -> wbudowane
+            t = dict(t, rule=g["rule"], labels=lab, dist=taryfy.dist_flat(g, dist, AS_NOC), hours=g["hours"],
+                     group_name=g["name"], fixed=g.get("fixed"),
+                     zones={z: {"label": v, "hours": ""} for z, v in lab.items()},
+                     energy_net=_energy_flat(g, t.get("energy_net")))
+        except Exception:  # noqa: BLE001
+            pass
+    _tcache.update(t=time.time(), val=t, day=dt.date.today())
+    return t
+
+
+def _energy_flat(g, en):
+    """Ceny energii sprzedawcy z urzedu wg kluczy stref reguly (G12as: noc = jedna cena)."""
+    if not en:
+        return en
+    if g.get("as"):
+        return {"day": en.get("day"), "night": en.get("night", en.get("night_within_baseline"))}
+    return en
+
+
+def day_kind(d):
+    """'work' - dzien roboczy, 'sat' - sobota (nie swieto), 'hol' - niedziela lub swieto."""
+    if d.weekday() == 6 or is_holiday(d):
+        return "hol"
+    return "sat" if d.weekday() == 5 else "work"
+
+
+def day_strip(tariff, d):
+    """24 strefy (klucze) dla doby d - podglad w Ustawieniach."""
+    return [zone_for(tariff, dt.datetime.combine(d, dt.time(h))) for h in range(24)]
+
+
+def zone_label(tariff, z):
+    return (tariff or {}).get("labels", {}).get(z) or ZONE_LABEL.get(z, z)
+
+
 def zone_for(tariff, local_dt):
-    """Strefa G13 dla czasu lokalnego (poczatek kwadransa)."""
+    """Strefa taryfy dla czasu lokalnego (poczatek kwadransa)."""
+    rule = tariff.get("rule")
+    if rule:
+        return rule(local_dt, day_kind(local_dt.date()))
     if is_free_day(local_dt.date()) and "off_peak" in tariff.get("zones", {}):
         return "off_peak"
     season = "lato" if 4 <= local_dt.month <= 9 else "zima"
@@ -295,7 +370,7 @@ def series(con, day):
         bb = (csdac if ZAKUP_BAZA == "csdac" else rce) or 0
         bs = (rce if SPRZEDAZ_BAZA == "rce" else csdac) or 0
         p = price_parts(tariff, bb, bs, zone)
-        out.append({"ts": ts, "t": local.strftime("%H:%M"), "zone": ZONE_LABEL.get(zone, zone),
+        out.append({"ts": ts, "t": local.strftime("%H:%M"), "zone": zone_label(tariff, zone),
                     "csdac": csdac, "rce": rce, **p})
     return out, tariff
 

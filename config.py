@@ -124,6 +124,7 @@ DEFAULTS = {
         "akcyza_zl_kwh": "0.005",
         "zakup_baza": "rce",             # rce | csdac
         "sprzedaz_baza": "rce",          # rce | csdac
+        "g12as_noc": "within",           # 1.36: G12as - stawka nocna: within (w ramach zuzycia z roku poprz.) | above (ponad)
     },
 }
 

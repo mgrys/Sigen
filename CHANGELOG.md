@@ -2,6 +2,28 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.36.0] - 2026-12-09
+
+### Dodano
+- **Wszystkie taryfy dystrybucyjne grup G dla TAURON i PGE** (Ustawienia → Ceny energii → Operator / Taryfa):
+  - TAURON: G11, G12, G12w, G12as, G13, G13s (stawki ze zbioru taryf URE, jak dotąd),
+  - PGE (dotąd „brak danych – stawki TAURON”): G11, G12 (tańsze okno w dzień zimą 13–15, latem 15–17), G12w, G12n
+    (noc 1–5, niedziele i święta cała doba), G12as i **G12e – taryfa elastyczna dla prosumentów**: strefa pozaszczytowa
+    w dni robocze 22–6 oraz I, II, XI, XII 13–15; III, X 11–15; IV, IX 10–17; V–VIII 9–17, w soboty, niedziele i święta
+    cała doba (godziny ze strony PGE Dystrybucja dla oddziałów Białystok, Lublin, Łódź, Rzeszów, Skarżysko-Kamienna,
+    Warszawa, Zamość). Stawki PGE 2026 (tekst jednolity od 1.02.2026) wbudowane w program.
+  Lista taryf zmienia się z operatorem; podgląd pokazuje strefy na 24 h dla dnia roboczego, soboty i niedzieli
+  w bieżącym miesiącu, dystrybucję każdej strefy z opłatami i VAT oraz opłatę sieciową stałą.
+- G12as: wybór stawki nocnej – w ramach zużycia nocnego z tego samego okresu roku poprzedniego albo ponad nie
+  (`[ceny] g12as_noc = within | above`).
+
+### Poprawiono
+- G13s (TAURON): stawki zależne od pory roku i rodzaju dnia liczone poprawnie (wcześniej strefy tej taryfy nie miały stawek).
+- Strefy liczone regułami taryfy: soboty w G12n są zwykłym dniem, a dni wolne w G12 / G12as nie zmieniają strefy.
+
+Strefy i stawki wpływają na ceny zakupu z PSE, cenę z Tarczą (plan ładuje w najtańszej strefie) i porównanie ze
+sprzedawcą taryfowym. Dla PGE ceny sprzedawcy do porównania trzeba wpisać w `[porownanie]` (klucze stref w config.example.ini).
+
 ## [1.35.0] - 2026-12-08
 
 ### Dodano

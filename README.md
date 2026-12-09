@@ -25,8 +25,10 @@ Więcej zrzutów ekranu: [galeria](#zrzuty-ekranu).
   - porównanie z rzeczywistą produkcją i tabela trafności prognoz ze **średnim odchyleniem** każdej prognozy
     (kWh/dzień i % produkcji) i kolorami – zielony najtrafniejsza, czerwony najmniej trafna; dni podbarwione wg błędu.
 - **Realna produkcja każdego stringu PV** (napięcie × prąd) – dzień oraz produkcja w miesiącach (wykres słupkowy z licznika falownika).
-- **Ceny energii** co 15 min z PSE (RCE, SDAC) z taryfą dystrybucyjną (G11, G12, G12w, G13…) operatora z otwartego zbioru
-  taryf URE (dziś TAURON – kopia dołączona do programu, działa też bez sieci; inni operatorzy, gdy pojawią się w zbiorze).
+- **Ceny energii** co 15 min z PSE (RCE, SDAC) z taryfą dystrybucyjną operatora: TAURON (G11, G12, G12w, G12as, G13, G13s –
+  stawki z otwartego zbioru taryf URE, kopia dołączona do programu, działa też bez sieci) i PGE (G11, G12, G12w, G12n,
+  G12as, G12e – „taryfa elastyczna” z godzinami zmienianymi co miesiąc; stawki 2026 wbudowane). W Ustawieniach podgląd
+  stref na 24 h (dzień roboczy, sobota, niedziela) i stawek. Enea, Energa, Stoen – jeszcze bez danych (stawki TAURON).
   Wzór ceny zakupu jest konfigurowalny, a aplikacja wskazuje najtańsze godziny.
 - **Temperatura ogniw magazynu** w czasie, z zakresem korzystnym dla ogniw LFP.
 - **Opcjonalnie: rekuperator Vallox (seria MV, MyVallox: 096 / 110 / 145 / 245 MV i inne)** – zakładka Rekuperacja po wpisaniu IP i wyborze modelu w Ustawieniach:
@@ -382,7 +384,7 @@ Wszystko jest w `config.ini`. Plik tworzy się sam przy pierwszym starcie, a prz
 | `[instalacja]` | współrzędne, moc falownika, współczynnik PR prognozy |
 | `[polacie]` | połacie do prognozy: `nazwa \| kWp \| azymut \| nachylenie` (azymut 0 = południe, −90 = wschód, 90 = zachód) |
 | `[stringi]` | nazwy stringów PV1–PV4 na wykresie produkcji (puste = nieużywany) |
-| `[ceny]` | operator, taryfa, marża sprzedawcy, akcyza, VAT, podstawa ceny (RCE/SDAC) |
+| `[ceny]` | operator (tauron, pge…), taryfa (G11, G12, G12w, G12n, G12as, G12e, G13, G13s), G12as – stawka nocna, marża sprzedawcy, akcyza, VAT, podstawa ceny (RCE/SDAC) |
 | `[serwer]` | port strony, dostęp z sieci domowej lub tylko z tego komputera |
 | `[rekuperacja]` | opcjonalnie: IP rekuperatora Vallox, model, miernik poboru prądu – patrz [Rekuperacja](#rekuperacja--vallox-seria-mv-opcjonalnie) |
 

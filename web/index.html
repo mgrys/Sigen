@@ -1169,10 +1169,12 @@ body.hasupd { padding-bottom: 56px; }
       </fieldset>
       <fieldset><legend>Ceny energii</legend>
         <label>Operator dystrybucyjny<select data-k="ceny.operator">
-          <option value="tauron">Tauron</option><option value="pge">PGE (brak danych – stawki Tauron)</option><option value="enea">Enea (brak danych – stawki Tauron)</option>
+          <option value="tauron">Tauron</option><option value="pge">PGE</option><option value="enea">Enea (brak danych – stawki Tauron)</option>
           <option value="energa">Energa (brak danych – stawki Tauron)</option><option value="stoen">Stoen (brak danych – stawki Tauron)</option></select></label>
-        <label>Taryfa<select data-k="ceny.taryfa"><option>G11</option><option>G12</option><option>G12w</option>
-          <option>G12as</option><option>G13</option><option>G13s</option></select></label>
+        <label>Taryfa<select data-k="ceny.taryfa" id="cfg-taryfa"><option>G11</option><option>G12</option><option>G12w</option>
+          <option>G12n</option><option>G12as</option><option>G12e</option><option>G13</option><option>G13s</option></select></label>
+        <label id="cfg-asl" style="display:none">G12as – stawka nocna<select data-k="ceny.g12as_noc" id="cfg-as"><option value="within">w ramach zużycia z roku poprzedniego</option>
+          <option value="above">ponad zużycie z roku poprzedniego</option></select></label>
         <div class="status" id="cfg-tariff" style="display:block;grid-column:1/-1;font-size:12px"></div>
         <label>Marża sprzedawcy netto [zł/kWh]<input data-k="ceny.marza_zl_kwh"></label>
         <label>Akcyza [zł/kWh]<input data-k="ceny.akcyza_zl_kwh"></label>
@@ -3195,12 +3197,39 @@ function planeRow(v) {
   $('cfg-planes').appendChild(tr);
 }
 // 1.24: podglad taryfy dystrybucyjnej uzywanej teraz (strefy, godziny, dystrybucja zmienna brutto)
+// 1.36: grupy wg operatora (katalog z /api/tariff), paski 24 h dla dnia roboczego / soboty / niedzieli w biezacym miesiacu
+let TFC = null;
+const TF_COL = ['#2e9d5b', '#d9a400', '#d1495b', '#3b7dd8', '#8e6cc1', '#6b8e23'];
+function tfGroups() {
+  const op = document.querySelector('[data-k="ceny.operator"]'), sel = $('cfg-taryfa');
+  const C = TFC && TFC[op.value];
+  [...sel.options].forEach(o => { o.hidden = !!C && !C.groups[o.value]; o.textContent = C?.groups[o.value]?.name || o.value; });
+  if (C && !C.groups[sel.value]) sel.value = Object.keys(C.groups).includes('G13') ? 'G13' : Object.keys(C.groups)[0];
+  $('cfg-asl').style.display = C?.groups[sel.value]?.as ? '' : 'none';
+  const g = C?.groups[sel.value];
+  if (g && TFC._cur !== op.value + sel.value) $('cfg-tariff-new').textContent = 'Po zapisaniu: ' + g.name + ' – ' + g.hours + '.';
+  else $('cfg-tariff-new').textContent = '';
+}
 async function loadTariffInfo() {
   let t; try { t = await (await fetch('/api/tariff')).json(); } catch (e) { return; }
-  $('cfg-tariff').innerHTML = (t.missing_operator ? '<b style="color:var(--eff-bad)">Zbiór taryf URE nie ma jeszcze danych tego operatora – ceny zakupu, Tarcza i porównanie liczą się stawkami TAURON G13 2026 (przybliżenie).</b> ' : '') + `Używana teraz: <b>${esc((t.operator || '').toUpperCase())} ${esc(t.taryfa || '')}</b> (${esc(t.source || '')}) – ` +
-    (t.zones || []).map(Z => `${esc(Z.label)}: ${esc(Z.hours || 'cała doba')}, dystrybucja ${Z.dist.toFx(3)} zł/kWh`).join(' · ') +
-    '. Strefy i stawki wpływają na ceny zakupu, Tarczę (plan ładuje w najtańszej strefie) i porównanie ze sprzedawcą taryfowym; zmiana po „Zapisz i uruchom ponownie”.';
+  TFC = t.catalog || null;
+  if (TFC) TFC._cur = (t.operator || '') + (t.taryfa || '');
+  const col = {}; (t.zones || []).forEach((Z, i) => col[Z.key] = TF_COL[i % TF_COL.length]);
+  const lab = {}; (t.zones || []).forEach(Z => lab[Z.key] = Z.label);
+  const strip = st => `<div style="display:flex;gap:1px;margin:2px 0;align-items:center"><span style="width:84px;flex:none;font-size:11px">${st.kind}</span>` +
+    st.keys.map((z, h) => `<span title="${h}:00–${h + 1}:00 · ${esc(lab[z] || z)}" style="flex:1;height:14px;background:${col[z] || '#999'};border-radius:2px;color:#fff;font-size:9px;text-align:center;line-height:14px">${h % 3 ? '' : h}</span>`).join('') + '</div>';
+  const fx = t.fixed_brutto || {};
+  $('cfg-tariff').innerHTML = (t.missing_operator ? '<b style="color:var(--eff-bad)">Zbiór taryf URE nie ma jeszcze danych tego operatora – ceny zakupu, Tarcza i porównanie liczą się stawkami TAURON G13 2026 (przybliżenie).</b> ' : '') +
+    `Używana teraz: <b>${esc((t.operator || '').toUpperCase())} ${esc(t.group_name || t.taryfa || '')}</b> (${esc(t.source || '')})` + (t.hours ? ` – strefy: ${esc(t.hours)}` : '') + '<br>' +
+    (t.zones || []).map(Z => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${col[Z.key]};margin-right:4px"></span>${esc(Z.label)}: dystrybucja ${Z.dist.toFx(3)} zł/kWh`).join(' · ') +
+    (fx['1ph'] != null ? ` · opłata sieciowa stała ${fx['1ph'].toFx(2)} / ${fx['3ph'].toFx(2)} zł/mies. (1 / 3 fazy, z VAT)` : '') +
+    ((t.strips || []).length ? '<div style="margin-top:4px">' + t.strips.map(strip).join('') + '</div>' : '') +
+    'Strefy i stawki wpływają na ceny zakupu, Tarczę (plan ładuje w najtańszej strefie) i porównanie ze sprzedawcą taryfowym; zmiana po „Zapisz i uruchom ponownie”.' +
+    '<div id="cfg-tariff-new" style="font-weight:600;margin-top:2px"></div>';
+  tfGroups();
 }
+document.querySelector('[data-k="ceny.operator"]').addEventListener('change', tfGroups);
+$('cfg-taryfa').addEventListener('change', tfGroups);
 async function loadConfig() {
   loadTariffInfo();
   let r;
@@ -3213,6 +3242,7 @@ async function loadConfig() {
     if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
     el.value = v;
   });
+  if (TFC) tfGroups();
   $('cfg-planes').innerHTML = '';
   Object.values(cfgData.polacie || {}).forEach(planeRow);
   try {

@@ -24,6 +24,7 @@ import db
 import discover
 import forecast
 import prices
+import taryfy
 import pradcast
 import pstryk
 import strategy
@@ -37,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.35.0"
+__version__ = "1.36.0"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1846,11 +1847,31 @@ def pstryk_invoice(m0, cur, prev):
 
 @app.get("/api/tariff")
 def api_tariff():
-    """1.24: wybrana taryfa dystrybucyjna (Ustawienia -> Ceny energii): strefy, godziny i dystrybucja zmienna brutto."""
+    """1.24: wybrana taryfa dystrybucyjna (Ustawienia -> Ceny energii): strefy, godziny i dystrybucja zmienna brutto.
+    1.36: katalog operatorow i grup (taryfy.py), paski 24 h (dzien roboczy / sobota / niedziela) w biezacym miesiacu."""
     t = prices.load_tariff()
-    zones = [{"key": z, "label": prices.ZONE_LABEL.get(z, z), "hours": v.get("hours", ""),
-              "dist": round(prices.price_parts(t, 0.0, 0.0, z)["dist"] * (1 + prices.VAT), 4)} for z, v in t.get("zones", {}).items()]
+    today = dt.date.today()
+    days, d = {}, today.replace(day=1)
+    while len(days) < 3 and d.month == today.month:
+        days.setdefault(prices.day_kind(d), d)
+        d += dt.timedelta(days=1)
+    kinds = {"work": "dzień roboczy", "sat": "sobota", "hol": "niedziela / święto"}
+    strips = [{"kind": kinds[k], "date": days[k].isoformat(), "keys": prices.day_strip(t, days[k])} for k in kinds if k in days]
+    used = []
+    for st in strips:
+        for z in st["keys"]:
+            if z not in used:
+                used.append(z)
+    if not used:
+        used = list(t.get("zones", {}))
+    zones = [{"key": z, "label": prices.zone_label(t, z), "hours": (t.get("zones", {}).get(z) or {}).get("hours", ""),
+              "dist": round(prices.price_parts(t, 0.0, 0.0, z)["dist"] * (1 + prices.VAT), 4)} for z in used]
+    zones.sort(key=lambda x: x["dist"])
+    fx = t.get("fixed") or {}
     return {"operator": prices.OPERATOR, "taryfa": prices.TARYFA, "source": t.get("source"), "zones": zones,
+            "hours": t.get("hours"), "group_name": t.get("group_name"), "strips": strips,
+            "fixed_brutto": {k: round(v * (1 + prices.VAT), 2) for k, v in fx.items() if v is not None},
+            "catalog": taryfy.catalog(), "g12as_noc": prices.AS_NOC,
             "missing_operator": bool(t.get("missing_operator")), "energy_name": t.get("energy_name")}
 
 
@@ -1897,7 +1918,7 @@ def api_porownanie(months: int = 6):
                                        "fixed": g["fixed"], "deposit_used": used_s, "deposit_left": round(dep_s, 2)}
                         row["night"] = {"to_pay": pay_n, "energy": round(g["night"]["energy"], 2), "dist": round(g["night"]["dist"], 2),
                                         "fixed": g["fixed"], "deposit_used": used_n, "deposit_left": round(dep_n, 2),
-                                        "zone": prices.ZONE_LABEL.get(g["cheap_zone"], g["cheap_zone"])}
+                                        "zone": prices.zone_label(tariff, g["cheap_zone"])}
                     out.append(row)
                     prev_sold = cur.get("sold") or 0.0
                 m = m1
@@ -2146,7 +2167,7 @@ def tarcza_info(lim, now=None):
         for hh in range(24):
             ts = (t0 + dt.timedelta(hours=hh)).timestamp()
             z_ = prices.zone_for(tf, dt.datetime.fromtimestamp(ts))
-            zb.setdefault(prices.ZONE_LABEL.get(z_, z_), _tarcza_buy(out, ts, tf))
+            zb.setdefault(prices.zone_label(tf, z_), _tarcza_buy(out, ts, tf))
         out["eff_buy_zones"] = zb
     except Exception:  # noqa: BLE001
         out["eff_buy_zones"] = None
@@ -2866,7 +2887,8 @@ def api_prices():
     finally:
         con.close()
     return {"status": prices.status(), "formula": prices.formula_desc(), "pstryk": pstryk.enabled(),
-            "tariff": {"source": tariff["source"], "dist": tariff["dist"], "system": tariff["system"]},
+            "tariff": {"source": tariff["source"], "dist": tariff["dist"], "system": tariff["system"],
+                       "name": f"{prices.OPERATOR.upper()} {prices.TARYFA}"},
             **days}
 
 
