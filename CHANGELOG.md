@@ -2,6 +2,26 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.0] - 2026-12-10
+
+### Dodano
+- **Taryfy dystrybucyjne pozostałych operatorów** (dotąd liczone stawkami TAURON G13):
+  - **Energa-Operator:** G11, G12 (noc 13–15 i 22–6), G12w (plus soboty, niedziele i święta), G12r „Ekonomiczna Dolina”
+    (pozaszczyt 13–16 i 22–7), G12as,
+  - **Enea Operator:** G11, G12 (13–15 i 22–6 – typowo; dokładne godziny ustala operator), G12w (pn–pt 21–6 plus weekendy
+    i święta), G12as, G12sezON (zalecany pobór IV–IX 4–6 i 9–17, X–III 22–6 i 11–13), G13active (trzy strefy, godziny
+    zmieniane co miesiąc),
+  - **Stoen Operator (Warszawa):** G11, G12, G12w (pn–pt 22–6 plus weekendy i święta), G12as, G12eko (od 1.10.2026).
+  Stawki 2026 z taryf operatorów, wbudowane w program. Lista grup w Ustawieniach → Ceny energii zależy od operatora.
+
+## [1.36.1] - 2026-12-10
+
+### Poprawiono
+- **Wybór taryfy w Ustawieniach nie działał:** po wybraniu operatora PGE i np. G12e pole „Taryfa” było puste albo
+  zapisywało się jako „G12e – elastyczna (prosumenci)”, a program liczył dalej TAURON G13. Lista grup zapisuje teraz
+  sam kod grupy (G12e), a program rozpoznaje też taryfę zapisaną przez 1.36.0 w pełnej nazwie – wystarczy aktualizacja,
+  bez ponownego wybierania. Przy TAURON na liście była widoczna tylko G11 – teraz wszystkie grupy operatora.
+
 ## [1.36.0] - 2026-12-09
 
 ### Dodano

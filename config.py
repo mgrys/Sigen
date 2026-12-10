@@ -117,7 +117,7 @@ DEFAULTS = {
     },
     "porownanie": {},                    # 1.24: ceny energii sprzedawcy taryfowego wg stref (porownanie z Pstrykiem)
     "ceny": {
-        "operator": "tauron",            # operator dystrybucyjny (taryfy z davo22/polish-electricity-tariffs)
+        "operator": "tauron",            # operator dystrybucyjny: tauron | pge | enea | energa | stoen (taryfy.py)
         "taryfa": "G11",
         "vat": "0.23",
         "marza_zl_kwh": "0.0732",        # marza sprzedawcy netto zl/kWh (dynamiczna taryfa)

@@ -11,6 +11,8 @@ Zrodla:
 Konfiguracja wzoru w config.ini, sekcja [ceny].
 1.36: strefy (godziny) i stawki dystrybucji wszystkich grup G z modulu taryfy.py (TAURON: G11, G12, G12w, G12as, G13,
 G13s; PGE: G11, G12, G12w, G12n, G12as, G12e) - PGE bez zbioru URE, stawki 2026 wbudowane.
+1.37: takze Energa-Operator (G11, G12, G12w, G12r, G12as), Enea Operator (G11, G12, G12w, G12as, G12sezON, G13active)
+i Stoen Operator (G11, G12, G12w, G12as, G12eko).
 """
 import datetime as dt
 import json
@@ -45,7 +47,7 @@ def _b(key, default):
     return v in ("1", "yes", "tak", "true", "on")
 
 
-TARYFA = str(C.get("taryfa", "G11")).strip()
+TARYFA = (str(C.get("taryfa", "G11")).strip().split() or ["G11"])[0]   # 1.36.1: "G12e – elastyczna ..." -> "G12e"
 VAT = _f("vat", 0.23)
 MARZA = _f("marza_zl_kwh", 0.0732)            # marza sprzedawcy netto, zl/kWh
 AKCYZA = _f("akcyza_zl_kwh", 0.005)            # akcyza, zl/kWh (VAT liczony takze od niej)

@@ -1169,10 +1169,10 @@ body.hasupd { padding-bottom: 56px; }
       </fieldset>
       <fieldset><legend>Ceny energii</legend>
         <label>Operator dystrybucyjny<select data-k="ceny.operator">
-          <option value="tauron">Tauron</option><option value="pge">PGE</option><option value="enea">Enea (brak danych – stawki Tauron)</option>
-          <option value="energa">Energa (brak danych – stawki Tauron)</option><option value="stoen">Stoen (brak danych – stawki Tauron)</option></select></label>
-        <label>Taryfa<select data-k="ceny.taryfa" id="cfg-taryfa"><option>G11</option><option>G12</option><option>G12w</option>
-          <option>G12n</option><option>G12as</option><option>G12e</option><option>G13</option><option>G13s</option></select></label>
+          <option value="tauron">TAURON Dystrybucja</option><option value="pge">PGE Dystrybucja</option><option value="enea">Enea Operator</option>
+          <option value="energa">Energa-Operator</option><option value="stoen">Stoen Operator (E.ON, Warszawa)</option></select></label>
+        <label>Taryfa<select data-k="ceny.taryfa" id="cfg-taryfa"><option value="G11">G11</option><option value="G12">G12</option><option value="G12w">G12w</option>
+          <option value="G12n">G12n</option><option value="G12as">G12as</option><option value="G12e">G12e</option><option value="G13">G13</option><option value="G13s">G13s</option></select></label>
         <label id="cfg-asl" style="display:none">G12as – stawka nocna<select data-k="ceny.g12as_noc" id="cfg-as"><option value="within">w ramach zużycia z roku poprzedniego</option>
           <option value="above">ponad zużycie z roku poprzedniego</option></select></label>
         <div class="status" id="cfg-tariff" style="display:block;grid-column:1/-1;font-size:12px"></div>
@@ -3203,8 +3203,14 @@ const TF_COL = ['#2e9d5b', '#d9a400', '#d1495b', '#3b7dd8', '#8e6cc1', '#6b8e23'
 function tfGroups() {
   const op = document.querySelector('[data-k="ceny.operator"]'), sel = $('cfg-taryfa');
   const C = TFC && TFC[op.value];
-  [...sel.options].forEach(o => { o.hidden = !!C && !C.groups[o.value]; o.textContent = C?.groups[o.value]?.name || o.value; });
-  if (C && !C.groups[sel.value]) sel.value = Object.keys(C.groups).includes('G13') ? 'G13' : Object.keys(C.groups)[0];
+  // 1.36.1: wartosc opcji = kod grupy (atrybut value) - wczesniej zmiana napisu zmieniala tez wartosc i zapisywala sie
+  // np. "G12e – elastyczna (prosumenci)", a program wracal do TAURON G13
+  // 1.37: lista grup budowana z katalogu operatora (kazdy ma inne grupy: G12r, G12sezON, G13active, G12eko...)
+  if (C) {
+    const cur = sel.value, keys = Object.keys(C.groups);
+    sel.innerHTML = keys.map(k => `<option value="${k}">${esc(C.groups[k].name)}</option>`).join('');
+    sel.value = keys.includes(cur) ? cur : keys.includes('G13') ? 'G13' : keys.includes('G12') ? 'G12' : keys[0];
+  }
   $('cfg-asl').style.display = C?.groups[sel.value]?.as ? '' : 'none';
   const g = C?.groups[sel.value];
   if (g && TFC._cur !== op.value + sel.value) $('cfg-tariff-new').textContent = 'Po zapisaniu: ' + g.name + ' – ' + g.hours + '.';

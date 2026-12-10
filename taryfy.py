@@ -10,6 +10,9 @@ Zrodla (stawki 2026):
   - PGE Dystrybucja: taryfa 2026, tekst jednolity od 1.02.2026 (pgedystrybucja.pl - aktualne stawki, brutto / 1,23),
     godziny G12e z pgedystrybucja.pl/taryfaelastyczna (oddzialy Bialystok, Lublin, Lodz, Rzeszow, Skarzysko-Kamienna,
     Warszawa, Zamosc).
+  1.37: Energa-Operator (taryfa 2026, wyciag + informacja o stawkach brutto), Enea Operator (wyciag z taryfy
+    1.10-31.12.2026 + informacja o stawkach brutto od 1.02.2026), Stoen Operator (taryfa 2026; stawki z opublikowanych
+    stawek brutto z oplatami jakosciowa / OZE / kogeneracyjna, przeliczone na netto; G12eko od 1.10.2026).
 Oplaty systemowe (jakosciowa / OZE / kogeneracyjna) - wspolne dla wszystkich OSD (taryfa PSE), w prices.load_tariff.
 """
 
@@ -158,6 +161,114 @@ OPERATORS = {
                      "hours": "pozaszczytowa pn–pt: 22–6 oraz I, II, XI, XII 13–15; III, X 11–15; IV, IX 10–17; V–VIII 9–17; "
                               "soboty, niedziele i święta cała doba"},
         },
+    },
+}
+
+# --- 1.37: Energa, Enea, Stoen --------------------------------------------------------------------------------------
+def _g12r_energa(t, kind):
+    return "offpeak" if _in(t.hour, [(13, 16), (22, 7)]) else "peak"
+
+
+def _g12w_enea(t, kind):
+    if kind != "work":
+        return "offpeak"
+    return "offpeak" if _in(t.hour, [(21, 6)]) else "peak"
+
+
+def _g12w_stoen(t, kind):
+    if kind != "work":
+        return "offpeak"
+    return "offpeak" if _in(t.hour, [(22, 6)]) else "peak"
+
+
+def _sezon(t, kind):
+    """Enea G12sezON / Stoen G12eko: strefa zalecanego poboru IV-IX 4-6 i 9-17, X-III 22-6 i 11-13 (codziennie)."""
+    rng = [(4, 6), (9, 17)] if t.month in SUMMER else [(22, 6), (11, 13)]
+    return "rec" if _in(t.hour, rng) else "other"
+
+
+G13A = {   # Enea G13active: miesiac -> (strefa zalecanego ograniczania, strefa zalecanego poboru); reszta - pozostale
+    1: ([(7, 10), (15, 20)], [(23, 6)]), 2: ([(7, 9), (16, 21)], [(23, 6)]), 3: ([(6, 9), (16, 23)], [(10, 16)]),
+    4: ([(6, 9), (18, 23)], [(10, 16)]), 5: ([(6, 9), (18, 23)], [(9, 17)]), 6: ([(6, 9), (18, 23)], [(9, 17)]),
+    7: ([(6, 9), (18, 23)], [(9, 17)]), 8: ([(6, 9), (18, 23)], [(9, 17)]), 9: ([(6, 9), (17, 23)], [(10, 16)]),
+    10: ([(7, 9), (16, 23)], [(10, 16)]), 11: ([(7, 9), (14, 21)], [(23, 6)]), 12: ([(7, 10), (13, 20)], [(23, 6)]),
+}
+
+
+def _g13active(t, kind):
+    restr, cons = G13A[t.month]
+    if _in(t.hour, cons):
+        return "rec"
+    return "restr" if _in(t.hour, restr) else "other"
+
+
+L_REC = {"rec": "zalecany pobór", "other": "pozostałe godziny"}
+L_G13A = {"rec": "zalecany pobór", "other": "pozostałe godziny", "restr": "zalecane ograniczanie"}
+AS_NOTE = "nocna: 22–6; tania stawka nocna tylko ponad zużycie nocne z tego samego okresu roku poprzedniego"
+
+OPERATORS["energa"] = {
+    "name": "Energa-Operator",
+    "source": "taryfa Energa-Operator 2026",
+    "groups": {
+        "G11": {"name": "G11 – całodobowa", "labels": {"all": "całodobowa"}, "rule": _g11,
+                "dist": {"all": 0.3485}, "fixed": {"1ph": 7.83, "3ph": 11.77}, "hours": "cała doba"},
+        "G12": {"name": "G12 – dzień / noc", "labels": L_DN, "rule": _g12_tauron,
+                "dist": {"day": 0.3844, "night": 0.0827}, "fixed": {"1ph": 14.35, "3ph": 20.17},
+                "hours": "nocna: 13–15 i 22–6 (codziennie)"},
+        "G12w": {"name": "G12w – noc + weekend", "labels": L_PO, "rule": _g12w(_g12_tauron),
+                 "dist": {"peak": 0.4017, "offpeak": 0.0851}, "fixed": {"1ph": 14.35, "3ph": 20.17},
+                 "hours": "nocna: pn–pt 13–15 i 22–6, soboty, niedziele i święta cała doba"},
+        "G12r": {"name": "G12r – Ekonomiczna Dolina", "labels": L_PO, "rule": _g12r_energa,
+                 "dist": {"peak": 0.364, "offpeak": 0.0879}, "fixed": {"1ph": 14.35, "3ph": 20.17},
+                 "hours": "pozaszczytowa: 13–16 i 22–7 (codziennie)"},
+        "G12as": {"name": "G12as – antysmogowa", "labels": L_DN, "rule": _g12as, "as": True,
+                  "dist": {"day": 0.3485, "night_within_baseline": 0.3485, "night_above_baseline": 0.0338},
+                  "fixed": {"1ph": 15.66, "3ph": 23.54}, "hours": AS_NOTE},
+    },
+}
+OPERATORS["enea"] = {
+    "name": "Enea Operator",
+    "source": "taryfa Enea Operator 2026 (od 1.10.2026)",
+    "groups": {
+        "G11": {"name": "G11 – całodobowa", "labels": {"all": "całodobowa"}, "rule": _g11,
+                "dist": {"all": 0.2456}, "fixed": {"1ph": 7.45, "3ph": 10.41}, "hours": "cała doba"},
+        "G12": {"name": "G12 – dzień / noc", "labels": L_DN, "rule": _g12_tauron,
+                "dist": {"day": 0.2779, "night": 0.0913}, "fixed": {"1ph": 9.59, "3ph": 14.56},
+                "hours": "nocna: 13–15 i 22–6 – typowo; taryfa: 8 kolejnych godzin z 22–7 i 2 kolejne z 13–17, "
+                         "dokładne godziny ustala operator (sprawdź na umowie / liczniku)"},
+        "G12w": {"name": "G12w – noc + weekend", "labels": L_PO, "rule": _g12w_enea,
+                 "dist": {"peak": 0.2702, "offpeak": 0.0813}, "fixed": {"1ph": 16.85, "3ph": 26.23},
+                 "hours": "pozaszczytowa: pn–pt 21–6, soboty, niedziele i święta cała doba"},
+        "G12as": {"name": "G12as – antysmogowa", "labels": L_DN, "rule": _g12as, "as": True,
+                  "dist": {"day": 0.2456, "night_within_baseline": 0.2456, "night_above_baseline": 0.0246},
+                  "fixed": {"1ph": 14.9, "3ph": 20.82}, "hours": AS_NOTE},
+        "G12sezON": {"name": "G12sezON – sezonowa", "labels": L_REC, "rule": _sezon,
+                     "dist": {"rec": 0.0913, "other": 0.2779}, "fixed": {"1ph": 9.59, "3ph": 14.56},
+                     "hours": "zalecany pobór: IV–IX 4–6 i 9–17, X–III 22–6 i 11–13 (codziennie)"},
+        "G13active": {"name": "G13active – trzystrefowa aktywna", "labels": L_G13A, "rule": _g13active,
+                      "dist": {"rec": 0.073, "other": 0.2456, "restr": 0.3032}, "fixed": {"1ph": 9.59, "3ph": 14.56},
+                      "hours": "zalecany pobór: XI–II 23–6, III–IV i IX–X 10–16, V–VIII 9–17; zalecane ograniczanie "
+                               "rano i wieczorem, godziny co miesiąc (codziennie)"},
+    },
+}
+OPERATORS["stoen"] = {
+    "name": "Stoen Operator",
+    "source": "taryfa Stoen Operator 2026",
+    "groups": {
+        "G11": {"name": "G11 – całodobowa", "labels": {"all": "całodobowa"}, "rule": _g11,
+                "dist": {"all": 0.2342}, "fixed": {"1ph": 11.46, "3ph": 18.53}, "hours": "cała doba"},
+        "G12": {"name": "G12 – dzień / noc", "labels": L_DN, "rule": _g12_tauron,
+                "dist": {"day": 0.2545, "night": 0.0555}, "fixed": {"1ph": 11.46, "3ph": 18.53},
+                "hours": "nocna: 13–15 i 22–6 (codziennie)"},
+        "G12w": {"name": "G12w – noc + weekend", "labels": L_PO, "rule": _g12w_stoen,
+                 "dist": {"peak": 0.257, "offpeak": 0.1079}, "fixed": {"1ph": 11.46, "3ph": 18.53},
+                 "hours": "pozaszczytowa: pn–pt 22–6, soboty, niedziele i święta cała doba"},
+        "G12as": {"name": "G12as – antysmogowa", "labels": L_DN, "rule": _g12as, "as": True,
+                  "dist": {"day": 0.2342, "night_within_baseline": 0.2342, "night_above_baseline": 0.0677},
+                  "fixed": {"1ph": 22.92, "3ph": 37.05}, "hours": AS_NOTE},
+        "G12eko": {"name": "G12eko – sezonowa (od 1.10.2026)", "labels": L_REC, "rule": _sezon,
+                   "dist": {"rec": 0.1639, "other": 0.2827}, "fixed": {"1ph": 11.46, "3ph": 18.53},
+                   "hours": "zalecany pobór: IV–IX 4–6 i 9–17, X–III 22–6 i 11–13 (codziennie)"},
     },
 }
 
