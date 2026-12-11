@@ -206,6 +206,21 @@ def _load_ure():
 
 
 _tcache = {"t": 0, "val": None}
+# 1.37.1: zmiany oplat systemowych w trakcie roku, ktorych nie ma w zbiorze URE (taryfa PSE: stawka jakosciowa
+# 0,0331 od 1.01.2026, 0,0332 od 1.02.2026) - nadpisuja wartosci ze zbioru od podanego dnia
+SYSTEM_FROM = [("2026-02-01", {"quality_net": 0.0332})]
+CAPACITY_NET = [(500, 4.29), (1200, 10.31), (2800, 17.18), (None, 24.05)]   # oplata mocowa netto zl/mies. wg zuzycia rocznego
+
+
+def _system_fix(system):
+    today = dt.date.today().isoformat()
+    s = dict(system)
+    for since, vals in SYSTEM_FROM:
+        if today >= since:
+            for k, v in vals.items():
+                if s.get(k, 0) < v:
+                    s[k] = v
+    return s
 
 
 def load_tariff():
@@ -239,6 +254,7 @@ def load_tariff():
                      energy_net=_energy_flat(g, t.get("energy_net")))
         except Exception:  # noqa: BLE001
             pass
+    t = dict(t, system=_system_fix(t.get("system") or FALLBACK["system"]))
     _tcache.update(t=time.time(), val=t, day=dt.date.today())
     return t
 

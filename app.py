@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.0"
+__version__ = "1.37.1"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1864,13 +1864,18 @@ def api_tariff():
                 used.append(z)
     if not used:
         used = list(t.get("zones", {}))
+    # 1.37.1: oplata sieciowa zmienna netto (jak w cenniku dystrybutora) + suma z oplatami i VAT
     zones = [{"key": z, "label": prices.zone_label(t, z), "hours": (t.get("zones", {}).get(z) or {}).get("hours", ""),
+              "net": round(t["dist"].get(z, 0), 4),
               "dist": round(prices.price_parts(t, 0.0, 0.0, z)["dist"] * (1 + prices.VAT), 4)} for z in used]
     zones.sort(key=lambda x: x["dist"])
     fx = t.get("fixed") or {}
     return {"operator": prices.OPERATOR, "taryfa": prices.TARYFA, "source": t.get("source"), "zones": zones,
             "hours": t.get("hours"), "group_name": t.get("group_name"), "strips": strips,
             "fixed_brutto": {k: round(v * (1 + prices.VAT), 2) for k, v in fx.items() if v is not None},
+            "fixed_net": {k: round(v, 2) for k, v in fx.items() if v is not None},
+            "system_net": {k: round(v, 4) for k, v in (t.get("system") or {}).items()},
+            "capacity_net": [{"max_kwh": a, "net": b} for a, b in prices.CAPACITY_NET],
             "catalog": taryfy.catalog(), "g12as_noc": prices.AS_NOC,
             "missing_operator": bool(t.get("missing_operator")), "energy_name": t.get("energy_name")}
 

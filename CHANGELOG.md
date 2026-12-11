@@ -2,6 +2,16 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.1] - 2026-12-11
+
+### Poprawiono
+- **Stawka jakościowa od 1 lutego 2026 r. = 0,0332 zł/kWh netto** (zbiór taryf URE miał jeszcze 0,0331 ze stycznia) –
+  dla wszystkich operatorów.
+- **Podgląd taryfy w Ustawieniach jak w cenniku dystrybutora:** opłata sieciowa zmienna każdej strefy netto (np. PGE G12e:
+  szczyt 0,3851, pozaszczyt 0,0349 zł/kWh), obok suma z opłatami i VAT; osobno opłaty zmienne netto (jakościowa,
+  kogeneracyjna, OZE) i stałe netto (sieciowa, mocowa wg zużycia rocznego). Wcześniej pokazywana była tylko suma
+  z opłatami i VAT, przez co stawki wyglądały na inne niż w cenniku.
+
 ## [1.37.0] - 2026-12-10
 
 ### Dodano
