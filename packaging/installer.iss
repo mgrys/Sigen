@@ -1,4 +1,4 @@
-; Instalator Windows (Inno Setup 6). Budowanie: iscc /DAppVersion=1.0.0 packaging\installer.iss
+﻿; Instalator Windows (Inno Setup 6). Budowanie: iscc /DAppVersion=1.0.0 packaging\installer.iss
 ; Wymaga wczesniej zbudowanego dist\SigenPVMonitor.exe (PyInstaller).
 #ifndef AppVersion
   #define AppVersion "1.0.0"
@@ -85,17 +85,68 @@ begin
   Sleep(1500);
 end;
 
-{ aktualizacja: zatrzymaj dzialajaca usluge albo aplikacje, zanim pliki zostana podmienione }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+{ 1.37.4: czy proces / usluga nadal dzialaja (tasklist / sc query przez cmd - kod 0 = znaleziono) }
+function AppRunning(): Boolean;
 var Code: Integer;
 begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq {#AppExe}" /NH | find /I "{#AppExe}" >nul',
+                 '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function ServiceRunning(): Boolean;
+var Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C sc query SigenPVMonitor | find "RUNNING" >nul',
+                 '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+{ aktualizacja: zatrzymaj dzialajaca usluge albo aplikacje, zanim pliki zostana podmienione.
+  1.37.4: przy usludze bez /api/shutdown (WinSW uruchamia aplikacje ponownie po 10 s - plik znow zablokowany);
+  czekanie, az usluga i proces faktycznie sie zakoncza; gdy sie nie da - czytelny komunikat zamiast "DeleteFile kod 5" }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code, I: Integer;
+    Elevated: Boolean;
+begin
   Result := '';
+  Elevated := False;
   if ServiceExists() then
   begin
-    ShellExec('runas', ExpandConstant('{sys}\sc.exe'), 'stop SigenPVMonitor', '', SW_HIDE, ewWaitUntilTerminated, Code);
-    Sleep(4000);
+    if ServiceRunning() then
+    begin
+      ShellExec('runas', ExpandConstant('{sys}\sc.exe'), 'stop SigenPVMonitor', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      I := 0;
+      while ServiceRunning() and (I < 30) do
+      begin
+        Sleep(1000);
+        I := I + 1;
+      end;
+    end;
+    if ServiceRunning() then
+    begin
+      Result := 'Nie udało się zatrzymać usługi Windows „Sigen PV Monitor” (potrzebna zgoda administratora). ' +
+                'Zatrzymaj ją w Usługach Windows (services.msc) albo uruchom instalator ponownie i zgódź się na uprawnienia administratora.';
+      exit;
+    end;
+  end
+  else
+    StopRunningApp();
+  I := 0;
+  while AppRunning() and (I < 20) do
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    if AppRunning() and ServiceExists() and not Elevated then
+    begin
+      Elevated := True;     { jedna prosba o uprawnienia administratora, nie w kazdym obrocie petli }
+      ShellExec('runas', ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    end;
+    Sleep(1000);
+    I := I + 1;
   end;
-  StopRunningApp();
+  if AppRunning() then
+    Result := 'Sigen PV Monitor nadal działa i blokuje pliki. Zamknij go (Ustawienia → „Zamknij aplikację” albo Menedżer zadań → ' +
+              'SigenPVMonitor.exe → Zakończ zadanie) i uruchom instalator ponownie.'
+  else
+    Sleep(1500);       { Windows zwalnia plik chwile po zakonczeniu procesu }
 end;
 
 { konfiguracja WinSW (zapis przed sekcja [Run]): usluga na koncie systemowym, dane w folderze tego uzytkownika (%LOCALAPPDATA%\SigenPVMonitor) }

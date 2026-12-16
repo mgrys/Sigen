@@ -2,6 +2,16 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.4] - 2026-12-16
+
+### Poprawiono
+- **Aktualizacja: „Błąd podczas usuwania pliku … kod 5 (Odmowa dostępu)”** – instalator czekał za krótko albo zatrzymywał
+  aplikację działającą jako usługa Windows przez stronę (usługa uruchamiała ją ponownie po 10 s i plik znów był zajęty).
+  Teraz: usługa jest zatrzymywana przez menedżera usług (z prośbą o zgodę administratora) i instalator czeka, aż faktycznie
+  się zatrzyma; aplikacja bez usługi – zamknięcie przez stronę, potem wymuszone; instalator sprawdza, czy proces się
+  zakończył (do 20 s). Gdy się nie da, zamiast kodu 5 pokazuje, co zrobić (zatrzymać usługę / zamknąć aplikację).
+- Polskie znaki w instalatorze (plik skryptu zapisany jako UTF-8 z BOM).
+
 ## [1.37.3] - 2026-12-16
 
 ### Poprawiono
