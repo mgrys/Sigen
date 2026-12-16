@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.4"
+__version__ = "1.37.5"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -759,8 +759,10 @@ def update_check():
     tag = str(j.get("tag_name") or "").lstrip("vV")
     setup = next((a.get("browser_download_url") for a in j.get("assets") or []
                   if str(a.get("name") or "").endswith("-setup.exe")), None)
+    apk = next((a.get("browser_download_url") for a in j.get("assets") or []      # 1.37.4: aplikacja Android
+                if str(a.get("name") or "").lower().endswith(".apk")), None)
     UPD.update(latest=tag or None, url=j.get("html_url") or "https://github.com/mgrys/Sigen/releases/latest",
-               setup_url=setup, published=(j.get("published_at") or "")[:10] or None, checked=int(time.time()), error=None)
+               setup_url=setup, apk_url=apk, published=(j.get("published_at") or "")[:10] or None, checked=int(time.time()), error=None)
 
 
 def update_loop():

@@ -2,6 +2,14 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.5] - 2026-12-16
+
+### Poprawiono
+- **Pasek „nowa wersja” w aplikacji na Androida** prowadził do instalatora Windows (telefon pobierał plik .exe, którego
+  nie da się zainstalować). Teraz w aplikacji Android pasek porównuje wersję aplikacji telefonu z najnowszym wydaniem
+  i daje link do pliku APK; o programie na komputerze tylko informuje (aktualizacja na komputerze). W przeglądarce
+  na telefonie – bez linku do instalatora Windows.
+
 ## [1.37.4] - 2026-12-16
 
 ### Poprawiono
