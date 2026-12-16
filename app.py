@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.2"
+__version__ = "1.37.3"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1500,12 +1500,16 @@ def _loss_day(con, d, cap):
         r["d_bat"] = r["balance"] = r["bat_loss"] = None
     r["konwersja"], r["czuwanie"] = split.get("konwersja"), split.get("czuwanie")
     r["h_czuwanie"] = split.get("h_czuwanie")
-    r["hours"] = round(n * 5 / 3600, 1) if n else 0
+    # 1.37.3: godziny pracy z odstepow miedzy probkami (<= MAX_GAP), a nie z liczby probek x 5 s - przy innym
+    # odstepie odczytu (Ustawienia: falownik.interval) godziny wychodzily za male, a srednia na dobe za duza
+    ts_rows = con.execute("SELECT ts FROM samples WHERE ts >= ? AND ts < ? ORDER BY ts", (start, end)).fetchall()
+    secs = sum(b[0] - a[0] for a, b in zip(ts_rows, ts_rows[1:]) if 0 < b[0] - a[0] <= MAX_GAP)
+    r["hours"] = round(secs / 3600, 2)
     r["v"], r["cap"] = LOSS_VER, round(cap, 2) if cap else None
     return r
 
 
-LOSS_VER = 2       # 1.37.2: wpisy policzone bez pojemnosci magazynu liczone od nowa
+LOSS_VER = 3       # 1.37.2: wpisy policzone bez pojemnosci magazynu liczone od nowa; 1.37.3: godziny z odstepow probek
 CAP_LAST = config.DATA_DIR / "cap_last.json"
 
 

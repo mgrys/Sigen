@@ -2,6 +2,13 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.3] - 2026-12-16
+
+### Poprawiono
+- **Zużycie własne – „Średnio na dobę” zawyżone kilkakrotnie** (np. 25 kWh): godziny pracy falownika liczone były z liczby
+  próbek × 5 s, więc przy dłuższym odstępie odczytu (Ustawienia → falownik, „odczyt co … s”) albo wolniejszym Modbusie
+  wychodziło ich za mało. Teraz z rzeczywistych odstępów między próbkami; dni przeliczają się same.
+
 ## [1.37.2] - 2026-12-16
 
 ### Poprawiono
