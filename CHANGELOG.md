@@ -2,6 +2,18 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.2] - 2026-12-16
+
+### Poprawiono
+- **Zużycie własne falownika i magazynu – zawyżone straty baterii** (np. 99 kWh w pół miesiąca): gdy program nie znał
+  pojemności magazynu (krótko po uruchomieniu, przed odczytem rejestrów, albo falownik jej nie podaje), zmiana zapasu
+  energii w magazynie liczyła się jako 0 i całe ładowanie wychodziło jako strata. Takie dni zapisywały się w pamięci
+  podręcznej i zostawały błędne. Teraz: pojemność z Ustawień, z falownika albo ostatnia znana (zapamiętywana); bez niej
+  strata baterii nie jest liczona (kafel podpowiada, jak ją wpisać), a dni policzone wcześniej bez pojemności liczą się
+  od nowa.
+- **Średnio na dobę** liczone z godzin pracy falownika (dni, w których program lub falownik działał tylko część doby,
+  nie zawyżają ani nie zaniżają średniej); „pełne dni” = co najmniej 23 h danych.
+
 ## [1.37.1] - 2026-12-11
 
 ### Poprawiono

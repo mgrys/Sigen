@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.1"
+__version__ = "1.37.2"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1487,16 +1487,44 @@ def _loss_day(con, d, cap):
     s0 = con.execute("SELECT soc FROM samples WHERE ts >= ? AND ts < ? AND soc IS NOT NULL ORDER BY ts LIMIT 1", (start, end)).fetchone()
     s1 = con.execute("SELECT soc FROM samples WHERE ts >= ? AND ts < ? AND soc IS NOT NULL ORDER BY ts DESC LIMIT 1", (start, end)).fetchone()
     dsoc = (s1[0] - s0[0]) if s0 and s1 else 0.0
-    d_bat = dsoc / 100 * cap if cap else 0.0
     r = {k: round(float(e.get(k) or 0), 3) for k in ("pv", "load", "imp", "exp", "chg", "dis")}
-    r["d_bat"] = round(d_bat, 3)
-    r["balance"] = round(r["pv"] + r["imp"] - r["exp"] - r["load"] - d_bat, 3)      # bilans licznikow (~ tylko bateria:
-    #   "zuzycie domu" Sigena jest wyliczane po stronie AC, wiec zawiera juz straty i czuwanie falownika)
-    r["bat_loss"] = round(r["chg"] - r["dis"] - d_bat, 3)                           # bateria (ogniwa, BMS)
+    if cap:
+        d_bat = dsoc / 100 * cap
+        r["d_bat"] = round(d_bat, 3)
+        r["balance"] = round(r["pv"] + r["imp"] - r["exp"] - r["load"] - d_bat, 3)  # bilans licznikow (~ tylko bateria:
+        #   "zuzycie domu" Sigena jest wyliczane po stronie AC, wiec zawiera juz straty i czuwanie falownika)
+        r["bat_loss"] = round(r["chg"] - r["dis"] - d_bat, 3)                       # bateria (ogniwa, BMS)
+    else:
+        # 1.37.2: bez pojemnosci magazynu nie da sie policzyc zmiany zapasu - wczesniej przyjmowane 0, przez co cale
+        # ladowanie liczylo sie jako strata baterii (np. 99 kWh w pol miesiaca)
+        r["d_bat"] = r["balance"] = r["bat_loss"] = None
     r["konwersja"], r["czuwanie"] = split.get("konwersja"), split.get("czuwanie")
     r["h_czuwanie"] = split.get("h_czuwanie")
     r["hours"] = round(n * 5 / 3600, 1) if n else 0
+    r["v"], r["cap"] = LOSS_VER, round(cap, 2) if cap else None
     return r
+
+
+LOSS_VER = 2       # 1.37.2: wpisy policzone bez pojemnosci magazynu liczone od nowa
+CAP_LAST = config.DATA_DIR / "cap_last.json"
+
+
+def _cap_known():
+    """1.37.2: pojemnosc magazynu: Ustawienia (strategia) -> rejestr falownika -> ostatnia znana (zapisana) -> None."""
+    with lock:
+        regs = dict(registers_state["values"])
+    cap = STRAT["cap_kwh"] or regs.get("cap_ess") or regs.get("cap_bat")
+    if cap:
+        try:
+            if not CAP_LAST.exists() or abs(float(json.loads(CAP_LAST.read_text(encoding="utf-8")).get("cap", 0)) - float(cap)) > 0.01:
+                CAP_LAST.write_text(json.dumps({"cap": float(cap), "ts": int(time.time())}), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+        return float(cap)
+    try:
+        return float(json.loads(CAP_LAST.read_text(encoding="utf-8")).get("cap") or 0) or None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @app.get("/api/losses_month")
@@ -1511,9 +1539,7 @@ def api_losses_month(month: str | None = None):
         except Exception:  # noqa: BLE001
             _loss_cache["data"] = {}
     cache = _loss_cache["data"]
-    with lock:
-        regs = dict(registers_state["values"])
-    cap = float(STRAT["cap_kwh"] or regs.get("cap_ess") or regs.get("cap_bat") or 0)
+    cap = _cap_known()
     days, changed = [], False
     con = db_connect()
     try:
@@ -1521,9 +1547,11 @@ def api_losses_month(month: str | None = None):
         while d < m1 and d <= today:
             key = d.isoformat()
             r = cache.get(key) if d < today else None
+            if r is not None and (r.get("v") != LOSS_VER or (not r.get("cap") and cap)):
+                r = None
             if r is None:
                 r = _loss_day(con, d, cap)
-                if r is not None and d < today:
+                if r is not None and d < today and cap:     # bez pojemnosci - nie zapisujemy (policzy sie pozniej)
                     cache[key] = r
                     changed = True
             if r:
@@ -1541,9 +1569,11 @@ def api_losses_month(month: str | None = None):
             pass
     keys = ("pv", "load", "imp", "exp", "chg", "dis", "d_bat", "system", "balance", "bat_loss", "konwersja", "czuwanie", "h_czuwanie")
     tot = {k: round(sum((x.get(k) or 0) for x in days), 2) for k in keys}
+    # 1.37.2: srednia na dobe z godzin pracy falownika (dni czesciowe nie zawyzaja / nie zanizaja); pelne dni = >= 23 h danych
     full = [x for x in days if x["date"] < today.isoformat()]
-    nd = len(full)
-    avg_day = round(sum(x["system"] for x in full) / nd, 2) if nd else None
+    hrs = sum((x.get("hours") or 0) for x in full)
+    nd = sum(1 for x in full if (x.get("hours") or 0) >= 23)
+    avg_day = round(sum(x["system"] for x in full) / hrs * 24, 2) if hrs >= 12 else None
     try:
         tz = tarcza_info(strat_limits())
         price = tz["eff_buy"] if tz.get("active") else None
@@ -1559,7 +1589,7 @@ def api_losses_month(month: str | None = None):
             price = round(((pm.get("energy_net") or 0) + (pm.get("service") or 0) + (pm.get("dist_var") or 0) + (pm.get("excise") or 0)) * 1.23 / pm["imp"], 3)
     dim = (m1 - m0).days
     return {"month": m0.strftime("%Y-%m"), "label": f"{MONTHS[m0.month - 1]} {m0.year}", "days": days, "total": tot,
-            "full_days": nd, "avg_day_kwh": avg_day, "avg_w": round(avg_day * 1000 / 24) if avg_day is not None else None,
+            "full_days": nd, "days_on": len(full), "hours_on": round(hrs, 1), "cap_missing": not cap, "avg_day_kwh": avg_day, "avg_w": round(avg_day * 1000 / 24) if avg_day is not None else None,
             "month_est_kwh": round(avg_day * dim, 1) if avg_day is not None else None,
             "price": price, "cost": round(tot["system"] * price, 2) if price else None,
             "month_est_cost": round(avg_day * dim * price, 2) if price and avg_day is not None else None, "cap_kwh": cap}
