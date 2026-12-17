@@ -17,7 +17,7 @@ import urllib.request
 
 URL = "https://api.pstryk.pl/integrations/meter-data/unified-metrics/"
 INTERVAL = 900          # s miedzy synchronizacjami
-BACKFILL_DAYS = 35      # przy pierwszym uruchomieniu pobierz tyle dni wstecz
+BACKFILL_DAYS = 35      # tyle dni wstecz uzupelniane z API (brakujace dni)
 CHUNK_DAYS = 7          # dni na jedno zapytanie przy uzupelnianiu historii
 RATE_PAUSE = 1800       # s przerwy po przekroczeniu limitu zapytan (HTTP 429)
 
@@ -162,18 +162,45 @@ def sync_window(key, con, start, end):
     return len(rows)
 
 
-def backfill(key, con, days=BACKFILL_DAYS):
+_tried = set()          # dni, ktore API juz zwrocilo (takze puste - np. przed umowa z Pstrykiem); reset przy zmianie klucza
+
+
+def missing_days(con, days=BACKFILL_DAYS):
+    """1.37.6: dni z ostatnich `days` (bez wczoraj i dzis - te bierze zwykla synchronizacja), dla ktorych brakuje
+    odczytow licznika (mniej niz 20 godzin z poborem) i ktorych jeszcze nie pobierano."""
     today = dt.date.today()
-    end = _midnight(today - dt.timedelta(days=1))
-    start = _midnight(today - dt.timedelta(days=days))
+    out = []
+    for i in range(days, 1, -1):
+        d = today - dt.timedelta(days=i)
+        if d in _tried:
+            continue
+        t0 = _midnight(d)
+        t1 = _midnight(d + dt.timedelta(days=1))
+        n = con.execute("SELECT COUNT(*) FROM pstryk_hour WHERE ts >= ? AND ts < ? AND imp IS NOT NULL", (t0, t1)).fetchone()
+        if not n or n[0] < 20:
+            out.append(d)
+    return out
+
+
+def backfill(key, con, days=BACKFILL_DAYS):
+    """Uzupelnienie historii. 1.37.6: pobiera tylko brakujace dni (wczesniej - wszystko albo nic: gdy po pierwszej
+    paczce API odpowiedzialo bledem / limitem, starsze dni juz byly i reszta miesiaca nigdy sie nie dociagala)."""
+    miss = missing_days(con, days)
     n = 0
-    t = start
-    while t < end:
-        t2 = min(t + CHUNK_DAYS * 86400, end)
-        n += sync_window(key, con, t, t2)
-        _set(backfill=f"historia: {n} h")
-        t = t2
-        time.sleep(3)
+    while miss:
+        first = miss[0]
+        run = [first]
+        for d in miss[1:]:
+            if d == run[-1] + dt.timedelta(days=1) and len(run) < CHUNK_DAYS:
+                run.append(d)
+            else:
+                break
+        n += sync_window(key, con, _midnight(run[0]), _midnight(run[-1] + dt.timedelta(days=1)))
+        _tried.update(run)
+        miss = miss[len(run):]
+        _set(backfill=f"historia: {n} h" + (f", zostało {len(miss)} dni" if miss else ""))
+        if miss:
+            time.sleep(3)
     return n
 
 
@@ -223,6 +250,7 @@ def loop(get_key, db_connect):
         key = (get_key() or "").strip()
         if key != last_key:                 # 1.31.1: nowy klucz - od nowa (historia, status)
             backfilled, last_key = False, key
+            _tried.clear()
             _set(ok=None, error=None, last=None)
         _set(enabled=bool(key))
         if not key:
@@ -232,12 +260,10 @@ def loop(get_key, db_connect):
         con = None
         try:
             con = db_connect()
-            if not backfilled:
-                r = con.execute("SELECT COUNT(*) FROM pstryk_hour WHERE ts < ?",
-                                (int(time.time()) - 3 * 86400,)).fetchone()
-                if not r or not r[0]:
-                    backfill(key, con)
-                backfilled = True
+            # 1.37.6: brakujace dni uzupelniane przy starcie i raz na dobe (po bledzie / limicie - przy kolejnej synchronizacji)
+            if backfilled != dt.date.today():
+                backfill(key, con)
+                backfilled = dt.date.today()
             today = dt.date.today()
             # wczoraj (licznik doplywa z opoznieniem) .. koniec jutra (ceny na jutro po ok. 14:00)
             had = _tomorrow_prices(con, today)

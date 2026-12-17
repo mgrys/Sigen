@@ -2,6 +2,20 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.6] - 2026-12-17
+
+### Poprawiono
+- **Zużycie własne – zawyżona strata baterii, gdy komputer nie działa całą dobę.** Liczniki ładowania z falownika
+  liczą od północy, a zmiana stanu naładowania (SOC) była brana od pierwszego odczytu programu. Przy ładowaniu
+  magazynu w nocy (np. G12/G12e) i komputerze włączanym rano całe nocne ładowanie liczyło się jako strata (np. 29 kWh
+  w pół miesiąca). Teraz strata baterii jest liczona tylko z godzin, gdy program działał (przyrost liczników i SOC
+  z tych samych chwil); dni przeliczają się same. Kafel „Średnio na dobę” przy zbyt małej liczbie godzin pokazuje,
+  ile godzin danych jest, a tabela dni – godziny pracy programu w dniach niepełnych.
+- **Pstryk – historia nie dociągała się po instalacji od zera.** Uzupełnianie historii było „wszystko albo nic”: gdy
+  API po pierwszej paczce odpowiedziało błędem lub limitem zapytań, starsze dni już były w bazie i reszta (np. cały
+  bieżący miesiąc do dnia instalacji) nigdy się nie pobierała – faktura i koszty miesiąca liczyły się od dnia instalacji.
+  Teraz program pobiera brakujące dni z ostatnich 35 (przy starcie, po błędzie przy kolejnej synchronizacji i raz na dobę).
+
 ## [1.37.5] - 2026-12-16
 
 ### Poprawiono

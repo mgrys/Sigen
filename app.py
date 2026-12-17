@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.5"
+__version__ = "1.37.6"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1480,6 +1480,25 @@ LOSS_CACHE = config.DATA_DIR / "losses_daily.json"
 _loss_cache = {"data": None}
 
 
+def _counter_window(con, day):
+    """1.37.6: przyrost ladowania/rozladowania magazynu od pierwszego do ostatniego odczytu licznikow danego dnia
+    (*_total, a gdy brak - *_day). {"chg", "dis", "ts" (czas ostatniego odczytu), "full" (dane od polnocy)} albo None."""
+    rows = {k: (f, l, ts) for k, f, l, ts in con.execute(
+        'SELECT "key", "first", "last", ts FROM counters WHERE "day" = ? AND "key" IN '
+        "('chg_total', 'dis_total', 'chg_day', 'dis_day')", (day,)).fetchall()}
+    for suf in ("_total", "_day"):
+        c, x = rows.get("chg" + suf), rows.get("dis" + suf)
+        if c and x and c[0] is not None and x[0] is not None:
+            chg, dis = c[1] - c[0], x[1] - x[0]
+            if chg < -0.01 or dis < -0.01:          # licznik dzienny wyzerowany w trakcie - nie ufamy
+                continue
+            start, _end = day_range(dt.date.fromisoformat(day))
+            first = con.execute("SELECT MIN(ts) FROM samples WHERE ts >= ?", (start,)).fetchone()
+            return {"chg": max(chg, 0.0), "dis": max(dis, 0.0), "ts": c[2] or x[2],
+                    "full": bool(first and first[0] is not None and first[0] - start <= 600)}
+    return None
+
+
 def _loss_day(con, d, cap):
     start, end = day_range(d)
     e = merge_energy(energy(day_rows(con, start, end)), counter_energy(con, d.isoformat()))
@@ -1490,16 +1509,27 @@ def _loss_day(con, d, cap):
     s1 = con.execute("SELECT soc FROM samples WHERE ts >= ? AND ts < ? AND soc IS NOT NULL ORDER BY ts DESC LIMIT 1", (start, end)).fetchone()
     dsoc = (s1[0] - s0[0]) if s0 and s1 else 0.0
     r = {k: round(float(e.get(k) or 0), 3) for k in ("pv", "load", "imp", "exp", "chg", "dis")}
-    if cap:
+    # 1.37.6: strata baterii tylko z okna, w ktorym program dzialal. Liczniki dnia (*_day od polnocy, *_total od
+    # ostatniego odczytu poprzedniego dnia) obejmuja tez godziny, gdy komputer byl wylaczony, a zmiana SOC - tylko od
+    # pierwszej do ostatniej probki. Przy ladowaniu w nocy (G12/G12e) i komputerze wlaczanym rano cale nocne ladowanie
+    # liczylo sie jako strata. Teraz: przyrost licznikow od pierwszego do ostatniego odczytu tego dnia + SOC z tych chwil.
+    win = _counter_window(con, d.isoformat())
+    if win:
+        s1 = con.execute("SELECT soc FROM samples WHERE ts >= ? AND ts <= ? AND soc IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                         (start, win["ts"])).fetchone() or s1
+        dsoc = (s1[0] - s0[0]) if s0 and s1 else 0.0
+    if cap and win:
         d_bat = dsoc / 100 * cap
         r["d_bat"] = round(d_bat, 3)
-        r["balance"] = round(r["pv"] + r["imp"] - r["exp"] - r["load"] - d_bat, 3)  # bilans licznikow (~ tylko bateria:
-        #   "zuzycie domu" Sigena jest wyliczane po stronie AC, wiec zawiera juz straty i czuwanie falownika)
-        r["bat_loss"] = round(r["chg"] - r["dis"] - d_bat, 3)                       # bateria (ogniwa, BMS)
+        r["chg_w"], r["dis_w"] = round(win["chg"], 3), round(win["dis"], 3)
+        r["balance"] = round(r["pv"] + r["imp"] - r["exp"] - r["load"] - dsoc / 100 * cap, 3) if win["full"] else None
+        r["bat_loss"] = round(win["chg"] - win["dis"] - d_bat, 3)                   # bateria (ogniwa, BMS)
     else:
         # 1.37.2: bez pojemnosci magazynu nie da sie policzyc zmiany zapasu - wczesniej przyjmowane 0, przez co cale
         # ladowanie liczylo sie jako strata baterii (np. 99 kWh w pol miesiaca)
         r["d_bat"] = r["balance"] = r["bat_loss"] = None
+        if cap and not win:
+            r["d_bat"] = round(dsoc / 100 * cap, 3)
     r["konwersja"], r["czuwanie"] = split.get("konwersja"), split.get("czuwanie")
     r["h_czuwanie"] = split.get("h_czuwanie")
     # 1.37.3: godziny pracy z odstepow miedzy probkami (<= MAX_GAP), a nie z liczby probek x 5 s - przy innym
@@ -1511,7 +1541,7 @@ def _loss_day(con, d, cap):
     return r
 
 
-LOSS_VER = 3       # 1.37.2: wpisy policzone bez pojemnosci magazynu liczone od nowa; 1.37.3: godziny z odstepow probek
+LOSS_VER = 4       # 1.37.6: strata baterii z okna pracy programu; 1.37.2: wpisy policzone bez pojemnosci magazynu liczone od nowa; 1.37.3: godziny z odstepow probek
 CAP_LAST = config.DATA_DIR / "cap_last.json"
 
 
@@ -1573,7 +1603,7 @@ def api_losses_month(month: str | None = None):
             LOSS_CACHE.write_text(json.dumps(cache), encoding="utf-8")
         except OSError:
             pass
-    keys = ("pv", "load", "imp", "exp", "chg", "dis", "d_bat", "system", "balance", "bat_loss", "konwersja", "czuwanie", "h_czuwanie")
+    keys = ("pv", "load", "imp", "exp", "chg", "dis", "chg_w", "dis_w", "d_bat", "system", "balance", "bat_loss", "konwersja", "czuwanie", "h_czuwanie")
     tot = {k: round(sum((x.get(k) or 0) for x in days), 2) for k in keys}
     # 1.37.2: srednia na dobe z godzin pracy falownika (dni czesciowe nie zawyzaja / nie zanizaja); pelne dni = >= 23 h danych
     full = [x for x in days if x["date"] < today.isoformat()]

@@ -565,7 +565,9 @@ body.hasupd { padding-bottom: 56px; }
         <p style="font-size:12px;color:var(--text-2);margin:6px 0"><b>Razem = falownik + bateria.</b> Falownik: straty konwersji (przetwarzanie PV, magazynu i AC)
           i czuwanie (elektronika, gdy nic nie przetwarza) – z metody minutowej: wejście = moc DC stringów PV + rozładowanie, wyjście = AC + ładowanie.
           Bateria: ładowanie − rozładowanie − zmiana zapasu (SOC × pojemność) z liczników – straty w ogniwach i BMS; pojedyncze dni bywają ujemne
-          (dokładność SOC), w sumie miesiąca to się wyrównuje. Uwaga: „zużycie domu” z falownika jest liczone po stronie AC i <b>zawiera</b> straty
+          (dokładność SOC), w sumie miesiąca to się wyrównuje. Wszystko liczone tylko z godzin, gdy program działał (komputer włączony) –
+          ładowanie w nocy przy wyłączonym komputerze nie jest już liczone jako strata. Dla pełnego obrazu program powinien działać cały czas
+          (np. jako usługa). Uwaga: „zużycie domu” z falownika jest liczone po stronie AC i <b>zawiera</b> straty
           i czuwanie falownika, więc rzeczywiste zużycie domu jest o tę wartość mniejsze. Koszt – po cenie zakupu w tym miesiącu
           (przy Tarczy: stała cena za kWh, inaczej średnia z faktury Pstryka bez opłat stałych).</p>
         <div id="lm-days" class="tw" style="font-size:12px;overflow-x:auto"></div></details>
@@ -1610,15 +1612,15 @@ async function loadLossMonth(month) {
   $('lm-title').innerHTML = `Zużycie własne falownika i magazynu – ${r.label}`;
   $('lm-tiles').innerHTML =
     ctile('c-red', 'Razem w miesiącu (do dziś)', f(T.system, 1), 'kWh', `${r.days.length} dni · ${r.cost != null ? '≈ ' + f(r.cost, 2) + ' zł' : ''}`) +
-    tile('Średnio na dobę', f(r.avg_day_kwh, 2), 'kWh', r.avg_w != null ? `≈ ${r.avg_w} W bez przerwy · z ${f(r.hours_on, 0)} h pracy falownika (${r.days_on} dni z danymi, pełnych ${r.full_days})` : 'za mało danych') +
+    tile('Średnio na dobę', f(r.avg_day_kwh, 2), 'kWh', r.avg_w != null ? `≈ ${r.avg_w} W bez przerwy · z ${f(r.hours_on, 0)} h pracy falownika (${r.days_on} dni z danymi, pełnych ${r.full_days})` : `za mało danych – ${f(r.hours_on, 1)} h pracy programu (liczy tylko, gdy program działa; potrzeba ≥ 12 h)`) +
     tile('Szacunek na cały miesiąc', f(r.month_est_kwh, 0), 'kWh', r.month_est_cost != null ? `≈ ${f(r.month_est_cost, 0)} zł (${f(r.price, 3)} zł/kWh)` : '') +
     tile('w tym bateria', r.cap_missing ? '–' : f(T.bat_loss, 1), 'kWh', r.cap_missing ? 'brak pojemności magazynu (falownik jej nie podał) – wpisz ją w config.ini: [strategia] pojemnosc_kwh = … i uruchom ponownie'
-      : `ładowanie ${f(T.chg, 1)} − rozładowanie ${f(T.dis, 1)} − zmiana zapasu ${f(T.d_bat, 1)} kWh`) +
+      : `ładowanie ${f(T.chg_w, 1)} − rozładowanie ${f(T.dis_w, 1)} − zmiana zapasu ${f(T.d_bat, 1)} kWh (tylko gdy program działał)`) +
     tile('w tym czuwanie', f(T.czuwanie, 1), 'kWh', T.h_czuwanie ? `${Math.round(T.h_czuwanie)} h bez przetwarzania` : 'falownik nic nie przetwarza') +
     tile('w tym konwersja', f(T.konwersja, 1), 'kWh', 'przetwarzanie PV, magazynu i AC');
   $('lm-days').innerHTML = '<table class="mh6 mh7 mh8"><tr style="color:var(--muted);text-align:left"><th>dzień</th><th>razem</th><th>bateria</th><th>czuwanie</th><th>konwersja</th><th>PV</th><th>dom</th><th>ładow./rozład.</th></tr>' +
     r.days.slice().reverse().map(x => `<tr style="border-top:1px solid var(--border)"><td>${x.date.slice(8, 10)}.${x.date.slice(5, 7)}</td><td><b>${f(x.system, 2)}</b></td>` +
-      `<td>${f(x.bat_loss, 2)}</td><td>${f(x.czuwanie, 2)}</td><td>${f(x.konwersja, 2)}</td><td>${f(x.pv, 1)}</td><td>${f(x.load, 1)}</td><td>${f(x.chg, 1)} / ${f(x.dis, 1)}</td></tr>`).join('') + '</table>';
+      `<td>${f(x.bat_loss, 2)}</td><td>${f(x.czuwanie, 2)}</td><td>${f(x.konwersja, 2)}</td><td>${f(x.pv, 1)}</td><td>${f(x.load, 1)}</td><td>${f(x.chg_w ?? x.chg, 1)} / ${f(x.dis_w ?? x.dis, 1)}${x.hours != null && x.hours < 23 ? ` <span style="color:var(--muted)">(${f(x.hours, 1)} h)</span>` : ''}</td></tr>`).join('') + '</table>';
 }
 function lossTiles(e) {
   const st = e.straty || {};
