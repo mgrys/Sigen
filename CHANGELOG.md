@@ -2,6 +2,13 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.37.7] - 2026-12-17
+
+### Poprawiono
+- **Zużycie własne – kreski zamiast średniej po instalacji.** „Średnio na dobę” i „Szacunek na cały miesiąc” pokazywały
+  się dopiero po 12 h danych z zakończonych dni. Teraz, dopóki z zakończonych dni jest mniej niż doba danych, wartości
+  są liczone wstępnie z dzisiejszych godzin (od 1 h pracy programu) i oznaczone jako „wstępnie”.
+
 ## [1.37.6] - 2026-12-17
 
 ### Poprawiono

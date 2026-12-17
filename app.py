@@ -38,7 +38,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.6"
+__version__ = "1.37.7"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -1607,9 +1607,13 @@ def api_losses_month(month: str | None = None):
     tot = {k: round(sum((x.get(k) or 0) for x in days), 2) for k in keys}
     # 1.37.2: srednia na dobe z godzin pracy falownika (dni czesciowe nie zawyzaja / nie zanizaja); pelne dni = >= 23 h danych
     full = [x for x in days if x["date"] < today.isoformat()]
-    hrs = sum((x.get("hours") or 0) for x in full)
     nd = sum(1 for x in full if (x.get("hours") or 0) >= 23)
-    avg_day = round(sum(x["system"] for x in full) / hrs * 24, 2) if hrs >= 12 else None
+    # 1.37.6: przy malej liczbie godzin z dni zakonczonych (np. pierwsza doba po instalacji) srednia wstepna - z dzisiaj
+    #   wlacznie, od 1 h danych (wczesniej kreska ponizej 12 h)
+    base = full if sum((x.get("hours") or 0) for x in full) >= 24 else days
+    hrs = sum((x.get("hours") or 0) for x in base)
+    avg_day = round(sum(x["system"] for x in base) / hrs * 24, 2) if hrs >= 1 else None
+    prelim = hrs < 24
     try:
         tz = tarcza_info(strat_limits())
         price = tz["eff_buy"] if tz.get("active") else None
@@ -1625,7 +1629,7 @@ def api_losses_month(month: str | None = None):
             price = round(((pm.get("energy_net") or 0) + (pm.get("service") or 0) + (pm.get("dist_var") or 0) + (pm.get("excise") or 0)) * 1.23 / pm["imp"], 3)
     dim = (m1 - m0).days
     return {"month": m0.strftime("%Y-%m"), "label": f"{MONTHS[m0.month - 1]} {m0.year}", "days": days, "total": tot,
-            "full_days": nd, "days_on": len(full), "hours_on": round(hrs, 1), "cap_missing": not cap, "avg_day_kwh": avg_day, "avg_w": round(avg_day * 1000 / 24) if avg_day is not None else None,
+            "full_days": nd, "days_on": len(base), "hours_on": round(hrs, 1), "avg_prelim": prelim, "cap_missing": not cap, "avg_day_kwh": avg_day, "avg_w": round(avg_day * 1000 / 24) if avg_day is not None else None,
             "month_est_kwh": round(avg_day * dim, 1) if avg_day is not None else None,
             "price": price, "cost": round(tot["system"] * price, 2) if price else None,
             "month_est_cost": round(avg_day * dim * price, 2) if price and avg_day is not None else None, "cap_kwh": cap}

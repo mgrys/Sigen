@@ -1612,8 +1612,8 @@ async function loadLossMonth(month) {
   $('lm-title').innerHTML = `Zużycie własne falownika i magazynu – ${r.label}`;
   $('lm-tiles').innerHTML =
     ctile('c-red', 'Razem w miesiącu (do dziś)', f(T.system, 1), 'kWh', `${r.days.length} dni · ${r.cost != null ? '≈ ' + f(r.cost, 2) + ' zł' : ''}`) +
-    tile('Średnio na dobę', f(r.avg_day_kwh, 2), 'kWh', r.avg_w != null ? `≈ ${r.avg_w} W bez przerwy · z ${f(r.hours_on, 0)} h pracy falownika (${r.days_on} dni z danymi, pełnych ${r.full_days})` : `za mało danych – ${f(r.hours_on, 1)} h pracy programu (liczy tylko, gdy program działa; potrzeba ≥ 12 h)`) +
-    tile('Szacunek na cały miesiąc', f(r.month_est_kwh, 0), 'kWh', r.month_est_cost != null ? `≈ ${f(r.month_est_cost, 0)} zł (${f(r.price, 3)} zł/kWh)` : '') +
+    tile('Średnio na dobę', f(r.avg_day_kwh, 2), 'kWh', r.avg_w != null ? (r.avg_prelim ? `wstępnie – z ${f(r.hours_on, 1)} h danych (dokładniej po pełnej dobie) · ≈ ${r.avg_w} W` : `≈ ${r.avg_w} W bez przerwy · z ${f(r.hours_on, 0)} h pracy falownika (${r.days_on} dni z danymi, pełnych ${r.full_days})`) : `za mało danych – ${f(r.hours_on, 1)} h pracy programu (potrzeba ≥ 1 h)`) +
+    tile('Szacunek na cały miesiąc', f(r.month_est_kwh, 0), 'kWh', r.month_est_cost != null ? `${r.avg_prelim ? 'wstępnie · ' : ''}≈ ${f(r.month_est_cost, 0)} zł (${f(r.price, 3)} zł/kWh)` : (r.avg_prelim && r.month_est_kwh != null ? 'wstępnie' : '')) +
     tile('w tym bateria', r.cap_missing ? '–' : f(T.bat_loss, 1), 'kWh', r.cap_missing ? 'brak pojemności magazynu (falownik jej nie podał) – wpisz ją w config.ini: [strategia] pojemnosc_kwh = … i uruchom ponownie'
       : `ładowanie ${f(T.chg_w, 1)} − rozładowanie ${f(T.dis_w, 1)} − zmiana zapasu ${f(T.d_bat, 1)} kWh (tylko gdy program działał)`) +
     tile('w tym czuwanie', f(T.czuwanie, 1), 'kWh', T.h_czuwanie ? `${Math.round(T.h_czuwanie)} h bez przetwarzania` : 'falownik nic nie przetwarza') +
