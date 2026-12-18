@@ -56,7 +56,7 @@ MODE_NAME = {0: "falownik (mySigen)", 1: "standby", 2: "samozużycie", 3: "łado
 MANUAL = {"standby": (1, "Standby"), "auto": (2, "Samozużycie"), "grid": (3, "Ładowanie z sieci"),
           "pvchg": (4, "PV do magazynu, dom z sieci"), "auto_nodis": (2, "Samozużycie bez rozładowania"),
           "discharge": (6, "Rozładowanie ze stałą mocą")}
-MANUAL_DUR = {"15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "cancel": 0}
+MANUAL_DUR = {"15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "6h": 21600, "cancel": 0}
 P_MAX = 8.0            # kW - maks. moc falownika (ustawiane z app.py)
 PRZYLACZE_KW = 22.0    # kW - domyslny limit mocy przylacza dla trybow recznych
 get_load = None        # funkcja -> biezacy pobor domu [kW] (app.py)
@@ -178,6 +178,12 @@ def set_manual(tryb, dur=None, minutes=None, kw=None, soc_min=None, soc_max=None
         if not lo <= v <= hi:
             raise ValueError(f"{what} {lo:g}–{hi:g}")
         return v
+    # 1.37.8: moc tylko dla trybow, ktore jej uzywaja, a wartosc ponad moc falownika obcinana do P_MAX - wczesniej pole mocy
+    #   z poprzedniego trybu (np. 10 kW po "PV do magazynu") blokowalo zmiane trybu bledem "moc kW 0.5–8"
+    if tryb in ("grid", "discharge", "pvchg") and kw not in (None, ""):
+        kw = min(float(str(kw).replace(",", ".")), P_MAX)
+    else:
+        kw = None
     m = {"tryb": tryb, "od": now, "do": now + secs if secs else 0,
          "kw": num(kw, 0.5, P_MAX, P_MAX if tryb == "pvchg" else min(3.0, P_MAX), "moc kW"),
          "soc_min": num(soc_min, 5, 100, 20, "min. SOC %"), "soc_max": num(soc_max, 10, 100, 100, "maks. SOC %"),

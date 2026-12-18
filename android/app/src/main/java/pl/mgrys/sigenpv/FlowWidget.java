@@ -122,11 +122,12 @@ public class FlowWidget extends AppWidgetProvider {
         String base = p.getString(KEY_URL, null);
         JSONObject d = null;
         String err = null;
-        if (base == null) {
+        CloudRelay.Config cc = MainActivity.cloudConfig(p);         // 1.38: poza domem - przez chmure
+        if (base == null && cc == null) {
             err = "Otwórz aplikację i podaj adres serwera";
         } else {
             try {
-                d = new JSONObject(get(base + "api/live"));
+                d = new JSONObject(live(base, cc));
                 if (!d.optBoolean("ok", false) && !d.has("inv_off")) err = "falownik nie odpowiada";
                 if (err == null) p.edit().putString(KEY_LAST, d.toString()).putLong(KEY_LAST_TS, System.currentTimeMillis()).apply();
             } catch (Exception e) {
@@ -165,6 +166,22 @@ public class FlowWidget extends AppWidgetProvider {
             rv.setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(ctx));
             mgr.updateAppWidget(id, rv);
         }
+    }
+
+    /** 1.38: /api/live z serwera w sieci domowej, a gdy nie odpowiada - przez chmure (jesli ustawiona). */
+    private static String live(String base, CloudRelay.Config cc) throws Exception {
+        Exception lanErr = null;
+        if (base != null) {
+            try {
+                return get(base + "api/live");
+            } catch (Exception e) {
+                lanErr = e;
+            }
+        }
+        if (cc == null) throw lanErr;
+        CloudRelay.Response r = CloudRelay.get().request(cc, "GET", "/api/live", null, null, 15000);
+        if (r.status != 200) throw new Exception("HTTP " + r.status);
+        return new String(r.body, "UTF-8");
     }
 
     private static String get(String url) throws Exception {

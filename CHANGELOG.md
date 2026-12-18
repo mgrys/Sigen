@@ -2,6 +2,31 @@
 
 Format wg [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersje wg [SemVer](https://semver.org/lang/pl/).
 
+## [1.38.0] - 2026-12-18
+
+### Dodano
+- **Dostęp z telefonu spoza domu bez VPN / tunelu – przez chmurę MQTT.** Program łączy się z brokerem MQTT w chmurze
+  (np. EMQX Serverless – darmowy plan; HiveMQ Cloud Serverless kończy działanie 31.12.2026) i przekazuje przez niego
+  zapytania strony – na telefonie działa cała strona, a komputer nie musi być widoczny z internetu (połączenie tylko
+  wychodzące, TLS 8883). Ustawienia: `config.ini`, sekcja `[chmura]` (host, port, użytkownik, hasło, temat).
+- Aplikacja Android: **Zmień adres → Chmura…** (te same dane i temat). Najpierw próbuje komputer w sieci domowej,
+  gdy nie odpowiada – łączy się przez chmurę (znaczek „przez chmurę”). Widżet też działa poza domem.
+- Przez chmurę domyślnie tylko podgląd; zmiany po `[chmura] sterowanie = tak` i wyłącznie po PIN-ie
+  (zapytania z chmury są traktowane jak z innego urządzenia). Stan połączenia: `/api/cloud`.
+
+## [1.37.8] - 2026-12-17
+
+### Poprawiono
+- **Przepływy energii odwrotnie w trybie „PV do magazynu, dom z sieci”.** Schemat „Teraz”, Sankey i pochodzenie energii
+  w magazynie liczyły PV najpierw do domu, więc wychodziło „PV → dom, sieć → magazyn”. Magazyn jest po stronie DC
+  falownika – PV ładuje go bezpośrednio, a do domu idzie reszta; sieć ładuje magazyn tylko przy ładowaniu większym niż PV.
+- **Tryb ręczny nie dawał się zmienić** (błąd „moc kW 0.5–8”): ukryte pole mocy z poprzedniego trybu było większe niż
+  domyślna moc falownika przed odczytem mocy znamionowej. Moc jest sprawdzana tylko w trybach, które jej używają,
+  i obcinana do mocy falownika.
+
+### Dodano
+- Tryb ręczny: czas 6 h, własny czas w godzinach (np. 1,5 h).
+
 ## [1.37.7] - 2026-12-17
 
 ### Poprawiono

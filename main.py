@@ -75,6 +75,8 @@ def main():
     import uvicorn
     import app
 
+    app.cloud_relay.PORT = args.port            # 1.38: przekaznik chmury wola strone na tym porcie
+
     try:
         app.start_background()
     except Exception as e:  # noqa: BLE001

@@ -53,7 +53,8 @@ function sgNowLabelIdx(labels, isToday = true) {
 function sgFlowSplit(d) {
   const pv = Math.max(d.pv || 0, 0), load = Math.max(d.load || 0, 0), chg = Math.max(d.bat || 0, 0), dis = Math.max(-(d.bat || 0), 0);
   const imp = Math.max(d.grid || 0, 0), exp = Math.max(-(d.grid || 0), 0);
-  const pl = Math.min(pv, load), pb = Math.min(pv - pl, chg), pg = Math.min(pv - pl - pb, exp);
+  // 1.37.8: magazyn po stronie DC - PV najpierw do magazynu, do domu reszta; siec -> magazyn tylko przy ladowaniu ponad PV
+  const pb = Math.min(pv, chg), pl = Math.min(pv - pb, load), pg = Math.min(pv - pb - pl, exp);
   const bl = Math.min(dis, load - pl), gl = Math.min(imp, load - pl - bl), gb = Math.min(imp - gl, chg - pb), bg = Math.min(dis - bl, exp - pg);
   return { 'pv-load': pl, 'pv-grid': pg, 'pv-bat': pb, 'grid-load': gl, 'grid-bat': gb, 'bat-load': bl, 'bat-grid': bg };
 }

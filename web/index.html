@@ -634,8 +634,8 @@ body.hasupd { padding-bottom: 56px; }
       <span>Tryb: <select id="mn-tryb" class="fs-btn"><option value="standby">Standby</option><option value="auto">Samozużycie</option>
         <option value="grid">Ładowanie z sieci</option><option value="pvchg">PV do magazynu (dom z sieci)</option><option value="auto_nodis">Samozużycie bez rozładowania</option><option value="discharge">Rozładowanie ze stałą mocą</option></select></span>
       <span>na <select id="mn-czas" class="fs-btn"><option value="15m">15 min</option><option value="30m">30 min</option><option value="1h" selected>1 h</option>
-        <option value="2h">2 h</option><option value="min">własny…</option><option value="cancel">do anulowania</option></select>
-        <input class="bp-num" id="mn-min" type="number" min="1" max="1440" step="5" style="width:64px" placeholder="min" hidden></span>
+        <option value="2h">2 h</option><option value="6h">6 h</option><option value="min">własny…</option><option value="cancel">do anulowania</option></select>
+        <span id="mn-minw" hidden><input class="bp-num" id="mn-min" type="number" min="0.25" max="24" step="0.5" style="width:60px" placeholder="h"> h</span></span>
       <span id="mn-pw" hidden>moc <input class="bp-num" id="mn-kw" type="number" min="0.5" max="30" step="0.5" value="3" style="width:56px"> kW</span>
       <span id="mn-smax" hidden>do SOC <input class="bp-num" id="mn-socmax" type="number" min="10" max="100" step="5" value="100" style="width:56px"> %</span>
       <span id="mn-smin" hidden>min. SOC <input class="bp-num" id="mn-socmin" type="number" min="5" max="100" step="5" value="20" style="width:56px"> %</span>
@@ -2036,7 +2036,7 @@ $('st-restart').onclick = async () => {
 };
 const mnShow = () => {
   const t = $('mn-tryb').value;
-  $('mn-min').hidden = $('mn-czas').value !== 'min';
+  $('mn-minw').hidden = $('mn-czas').value !== 'min';
   $('mn-pw').hidden = !(t === 'grid' || t === 'discharge' || t === 'pvchg');
   $('mn-prz').hidden = !(t === 'grid' || t === 'discharge');
   $('mn-smax').hidden = !(t === 'grid' || t === 'pvchg');
@@ -2048,8 +2048,8 @@ $('mn-go').onclick = () => {
   const t = $('mn-tryb').value, c = $('mn-czas').value;
   const name = $('mn-tryb').selectedOptions[0].text;
   if (!confirm(`Włączyć ręcznie: ${name}` + (t === 'grid' || t === 'discharge' ? ` ${$('mn-kw').value} kW` : '') +
-    ` – ${c === 'min' ? ($('mn-min').value || '?') + ' min' : $('mn-czas').selectedOptions[0].text}?\n\nRęczne ma pierwszeństwo przed pauzą i strategią i jest wysyłane do falownika także przy wyłączonej strategii.`)) return;
-  ctlPost({ reczne: { tryb: t, czas: c === 'min' ? null : c, minuty: c === 'min' ? $('mn-min').value : null, kw: $('mn-kw').value,
+    ` – ${c === 'min' ? ($('mn-min').value || '?') + ' h' : $('mn-czas').selectedOptions[0].text}?\n\nRęczne ma pierwszeństwo przed pauzą i strategią i jest wysyłane do falownika także przy wyłączonej strategii.`)) return;
+  ctlPost({ reczne: { tryb: t, czas: c === 'min' ? null : c, minuty: c === 'min' ? Math.round(parseFloat(String($('mn-min').value).replace(',', '.')) * 60) || null : null, kw: $('mn-kw').value,
     soc_min: $('mn-socmin').value, soc_max: $('mn-socmax').value, przylacze_kw: $('mn-przyl').value } });
 };
 $('mn-stop').onclick = () => ctlPost({ reczne: { tryb: 'koniec' } });

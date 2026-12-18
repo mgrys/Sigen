@@ -27,6 +27,7 @@ import prices
 import taryfy
 import pradcast
 import pstryk
+import cloud_relay
 import strategy
 import load_model
 import porownanie
@@ -38,7 +39,7 @@ import smartlife
 import vallox
 import inverter_ctl
 
-__version__ = "1.37.7"
+__version__ = "1.38.0"
 netssl.setup(config.get("siec", "plik_certyfikatow", ""))   # 1.31.1: certyfikaty systemu / plik (antywirus, proxy)
 
 # --- konfiguracja (config.ini, sekcja [falownik]) --------------------------
@@ -374,9 +375,11 @@ def _flows(pv, bat, grid, load):
     pv, load = max(pv or 0, 0), max(load or 0, 0)
     chg, dis = max(bat or 0, 0), max(-(bat or 0), 0)
     imp, exp = max(grid or 0, 0), max(-(grid or 0), 0)
-    pl = min(pv, load)
-    pb = min(pv - pl, chg)
-    pg = min(pv - pl - pb, exp)
+    # 1.37.8: magazyn jest po stronie DC - PV laduje go bezposrednio, do domu idzie reszta PV. Siec laduje magazyn tylko,
+    # gdy ladowanie jest wieksze niz PV (wczesniej w trybie "PV do magazynu, dom z sieci" wychodzilo PV -> dom, siec -> magazyn)
+    pb = min(pv, chg)
+    pl = min(pv - pb, load)
+    pg = min(pv - pb - pl, exp)
     bl = min(dis, load - pl)
     gl = min(imp, load - pl - bl)
     gb = min(imp - gl, chg - pb)
@@ -2693,10 +2696,14 @@ def api_inverter_ctl():
 def api_inverter_ctl_set(payload: dict = Body(...)):
     """{"tryb": "wyl" | "probny" | "wl"} albo {"pauza": "godzina" | "1h" | "3h" | "polnoc" | "jutro" | "koniec"}
     albo {"reczne": {"tryb": "standby" | "auto" | "grid" | "discharge" | "koniec", "czas": "15m" | "30m" | "1h" | "2h" |
-    "cancel", "minuty": N, "kw": ..., "soc_min": ..., "soc_max": ..., "przylacze_kw": ...}}."""
+    "6h" | "cancel", "minuty": N, "kw": ..., "soc_min": ..., "soc_max": ..., "przylacze_kw": ...}}."""
     try:
         if payload.get("reczne"):
             r = payload["reczne"]
+            try:
+                _ctl_limits()                        # 1.37.8: P_MAX z mocy znamionowej (po starcie bylo domyslne)
+            except Exception:  # noqa: BLE001
+                pass
             inverter_ctl.set_manual(str(r.get("tryb") or "").lower(), r.get("czas"), r.get("minuty"), r.get("kw"),
                                     r.get("soc_min"), r.get("soc_max"), r.get("przylacze_kw"))
         elif payload.get("pauza"):
@@ -3345,6 +3352,12 @@ def api_vallox_day(date: str | None = None):
             "co2_names": vallox.CO2_NAMES, "co2_threshold": vallox.status().get("co2_threshold")}
 
 
+@app.get("/api/cloud")
+def api_cloud():
+    """1.38.0: zdalny dostep przez chmure MQTT - stan przekaznika (bez hasla)."""
+    return cloud_relay.status()
+
+
 @app.get("/api/counters")
 def counters():
     """Diagnostyka: ostatnie odczyty licznikow i rejestry nieobslugiwane."""
@@ -3362,6 +3375,8 @@ def start_background():
                          daemon=True, name="inverter_ctl").start()
     threading.Thread(target=prices.loop, args=(db_connect,), daemon=True, name="prices").start()
     threading.Thread(target=update_loop, daemon=True, name="update").start()      # 1.35: nowa wersja na GitHubie
+    cloud_relay.VERSION = __version__                                               # 1.38: zdalnie przez chmure MQTT
+    threading.Thread(target=cloud_relay.loop, daemon=True, name="cloud").start()
     threading.Thread(target=pstryk.loop, args=(_pstryk_key, db_connect),
                      daemon=True, name="pstryk").start()
     if vallox.ENABLED:

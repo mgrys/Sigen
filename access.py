@@ -68,6 +68,9 @@ def _save(d):
 
 
 def is_local(request):
+    # 1.38.0: zapytania z chmury (cloud_relay) przychodza z 127.0.0.1, ale to inne urzadzenie - zmiany tylko po PIN-ie
+    if request.headers.get("x-sigen-relay"):
+        return False
     return (request.client.host if request.client else "") in LOCAL
 
 
